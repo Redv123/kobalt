@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <cmath>
 #include <memory>
+#include <unordered_map>
 #include "lvtypes.h"
 #include "lvplatform.h"
 #include "lvfnt.h"
@@ -726,8 +727,18 @@ public:
 };
 
 class LVEmbeddedFontList : public LVPtrVector<LVEmbeddedFontDef> {
+    // Blaze: positions by URL and DocFragment, so that a lookup does not compare
+    // every URL. A book with many files lists each @font-face rule once per file.
+    // The index follows appends; clear() and erase() drop it.
+    std::unordered_multimap<lUInt64, int> _index;
+    int _indexed = 0;
+    static lUInt64 indexKey(const lString32 & url, int docFragmentIdx) {
+        return (lUInt64(url.getHash()) << 32) | lUInt32(docFragmentIdx);
+    }
 public:
     LVEmbeddedFontDef * findByUrlAndDocFragment(lString32 url, int docFragmentIdx);
+    void clear() { _index.clear(); _indexed = 0; LVPtrVector<LVEmbeddedFontDef>::clear(); }
+    void erase(int pos, int count) { _index.clear(); _indexed = 0; LVPtrVector<LVEmbeddedFontDef>::erase(pos, count); }
     void add(LVEmbeddedFontDef * def) { LVPtrVector<LVEmbeddedFontDef>::add(def); }
     bool add(lString32 url, lString8 face, int weight, int width, bool italic, bool isLocal = false, int docFragmentIdx = -1);
     bool add(lString32 url) { return add(url, lString8::empty_str, 400, css_fwd_normal, false); }

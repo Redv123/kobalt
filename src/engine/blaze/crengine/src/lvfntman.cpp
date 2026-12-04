@@ -412,11 +412,24 @@ bool LVEmbeddedFontDef::deserialize(SerialBuf & buf) {
 // LVEmbeddedFontList
 ////////////////////////////////////////////////////////////////////
 LVEmbeddedFontDef * LVEmbeddedFontList::findByUrlAndDocFragment(lString32 url, int docFragmentIdx) {
-    for (int i=0; i<length(); i++) {
-        if (get(i)->getUrl() == url && get(i)->getDocFragmentIdx() == docFragmentIdx)
-            return get(i);
+    // Blaze: look up in the index instead of comparing every URL.
+    if (_indexed > length()) {
+        _index.clear();
+        _indexed = 0;
     }
-    return NULL;
+    for (; _indexed < length(); _indexed++)
+        _index.emplace(indexKey(get(_indexed)->getUrl(), get(_indexed)->getDocFragmentIdx()), _indexed);
+    const auto found = _index.equal_range(indexKey(url, docFragmentIdx));
+    LVEmbeddedFontDef * first = NULL;
+    int firstAt = length();
+    for (auto at = found.first; at != found.second; ++at) {
+        LVEmbeddedFontDef * def = get(at->second);
+        if (at->second < firstAt && def->getDocFragmentIdx() == docFragmentIdx && def->getUrl() == url) {
+            first = def;
+            firstAt = at->second;
+        }
+    }
+    return first;
 }
 
 bool LVEmbeddedFontList::addAll(LVEmbeddedFontList & list) {
