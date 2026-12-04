@@ -3,6 +3,7 @@
 #include "assets/font_discovery.h"
 #include <cmath>
 #include "render/image_damage.h"
+#include "support/diagnostics.h"
 #include "support/qt_compat.h"
 #include "support/strings.h"
 #include "engine_document.h"
@@ -114,6 +115,51 @@ const BundledFace *bundledFace(const QByteArray &digest)
                                             return qstrcmp(face.digest, value.constData()) < 0;
                                         });
     return found != std::end(faces) && digest == found->digest ? found : nullptr;
+}
+
+// Why discovery runs again, empty when the kept discovery still applies. The
+// diagnostics name the source of a changed file, never its path.
+QString discoveryMiss(const FontDiscovery &kept, const QByteArray &stamp)
+{
+    if (stamp.isEmpty())
+        return QStringLiteral("no-files");
+    if (kept.stamp.isEmpty())
+        return QStringLiteral("none-kept");
+    if (kept.stamp == stamp)
+        return {};
+    // Each entry is the path, origin, size and modification time, each
+    // followed by a NUL. A changed file is counted under the origin it has
+    // now, or had before when it is gone.
+    constexpr int fields = 4;
+    const auto before = kept.stamp.split('\0'), after = stamp.split('\0');
+    QStringList paths;
+    QVector<int> origins;
+    for (int i = 0; i + fields - 1 < before.size(); i += fields) {
+        paths.append(QString::fromUtf8(before[i]));
+        origins.append(before[i + 1].toInt());
+    }
+    QMap<int, int> counts;
+    for (int i = 0; i + fields - 1 < after.size(); i += fields) {
+        const int at = paths.indexOf(QString::fromUtf8(after[i]));
+        bool same = at >= 0;
+        for (int field = 1; same && field < fields; ++field)
+            same = before.value(fields * at + field) == after[i + field];
+        if (!same)
+            ++counts[after[i + 1].toInt()];
+        if (at >= 0)
+            paths[at].clear();
+    }
+    for (int i = 0; i < paths.size(); ++i)
+        if (!paths[i].isEmpty())
+            ++counts[origins[i]];
+    QString miss = QStringLiteral("files");
+    const char *kinds[] = { "recommended", "built-in", "sideloaded", "interface" };
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+        miss += QString(" %1:%2")
+                        .arg(QLatin1String(it.key() >= 0 && it.key() < 4 ? kinds[it.key()]
+                                                                          : "other"))
+                        .arg(it.value());
+    return miss;
 }
 
 QString qstring(const lString32 &s)
@@ -939,15 +985,27 @@ bool EngineDocument::initializeFonts()
         return activeFonts == fonts_;
     if (fonts_.sources.bundled.isEmpty() || fonts_.hyphenationDirectory.isEmpty())
         return false;
+    QElapsedTimer step;
+    step.start();
+    QJsonObject setup;
+    const auto took = [&](const char *name) {
+        setup[QLatin1String(name)] = step.nsecsElapsed() / 1e6;
+        step.start();
+    };
     if (!InitFontManager(lString8()))
         return false;
     if (!fonts_.contentAddressedFontDirectory.isEmpty())
         fontMan->SetContentAddressedFontDirectory(
                 lString8(fonts_.contentAddressedFontDirectory.toUtf8().constData()));
+    took("manager_ms");
     QMap<QString, std::shared_ptr<const LVFontFace>> inspected;
     const auto stamp = fontDiscoveryStamp(fonts_.sources);
-    if (stamp.isEmpty() || stamp != lastDiscovery.stamp
-        || fonts_.verifiedFontDigests != lastDiscovery.digests) {
+    took("stamp_ms");
+    QString miss = discoveryMiss(lastDiscovery, stamp);
+    if (miss.isEmpty() && fonts_.verifiedFontDigests != lastDiscovery.digests)
+        miss = QStringLiteral("digests");
+    setup["discovery"] = miss.isEmpty() ? QStringLiteral("reused") : miss;
+    if (!miss.isEmpty()) {
         lastDiscovery = {};
         lastDiscovery.digests = fonts_.verifiedFontDigests;
         const auto lookup = [&](const QString &file) -> FontDescription {
@@ -969,6 +1027,7 @@ bool EngineDocument::initializeFonts()
                 lookup);
         if (!lastDiscovery.fonts.isEmpty())
             lastDiscovery.stamp = stamp;
+        took("discovery_ms");
     }
     readingFonts = lastDiscovery.fonts;
     inspected = lastDiscovery.metadata;
@@ -991,6 +1050,7 @@ bool EngineDocument::initializeFonts()
             }
         }
     }
+    took("register_ms");
     // The generic monospace family for code, also under a chosen reading font,
     // and fallback faces for characters that a reading font lacks. The picker
     // offers script fallbacks when they match the document language.
@@ -1018,6 +1078,7 @@ bool EngineDocument::initializeFonts()
             return false;
         }
     }
+    took("fallback_ms");
     // Bundled dictionaries hyphenate by language. A language whose dictionary
     // is not bundled keeps the engine's algorithmic hyphenation.
     HyphMan::initDictionaries(cre(fonts_.hyphenationDirectory + '/'));
@@ -1032,8 +1093,11 @@ bool EngineDocument::initializeFonts()
     }
     fontMan->SetKerningMode(KERNING_MODE_HARFBUZZ);
     fontMan->SetHintingMode(HINTING_MODE_DISABLED);
+    took("hyphenation_ms");
     fontsReady = true;
     activeFonts = fonts_;
+    if (diagnosticsActive())
+        diagnostic("font-setup", setup);
     return true;
 }
 

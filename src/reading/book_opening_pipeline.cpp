@@ -118,6 +118,7 @@ ReaderFrame capture(Engine &engine, const PositionCodec &positions, bool neighbo
     }
     took("page_start_ms");
     capturePageCoordinates(result.state, engine);
+    took("coordinates_ms");
     if (result.formattingWarning)
         diagnostic("page-formatting-warning",
                    { { "page", engine.page() }, { "position", result.state.value("position") } });
@@ -130,11 +131,13 @@ ReaderFrame capture(Engine &engine, const PositionCodec &positions, bool neighbo
     result.title = engine.title();
     result.fonts = engine.fontFaces();
     result.fontCatalog = engine.fontCatalog();
+    took("fonts_ms");
     engineActivity().checkpoint();
     if (neighbours) {
         prepareNeighbours(engine, 1, {});
         capturePageCoordinates(result.state, engine);
         engineActivity().checkpoint();
+        took("neighbours_ms");
     }
     result.state["cached_pages"] = engine.cachedPages();
     result.resources = engine.resourceStats();
@@ -147,6 +150,7 @@ ReaderFrame capture(Engine &engine, const PositionCodec &positions, bool neighbo
         else
             result.resourceWarning = problem;
     }
+    took("resources_ms");
     return result;
 }
 

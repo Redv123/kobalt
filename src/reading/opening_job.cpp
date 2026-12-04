@@ -298,6 +298,35 @@ static void restoreHostPassage(const OpeningJob &job, OpeningState &state)
         state.outcome.nativePositionFallback = true;
 }
 
+// The first page, its author and cover. On a Kobo this once took 4.5 seconds
+// after the layout of a book with 1,420 files, in steps without timings.
+void captureFirstFrame(OpeningJob &job, OpeningState &state)
+{
+    auto &engine = *job.engine;
+    const bool timing = diagnosticsActive();
+    job.report(OpeningStage::Ready, 0);
+    QElapsedTimer step;
+    step.start();
+    state.frame = capture(engine, job.positions, false, job.markup, job.markupGeneration,
+                          job.printed, timing ? &state.captureTimes : nullptr);
+    const double captureMs = step.nsecsElapsed() / 1e6;
+    step.start();
+    state.frame.author = engine.author();
+    const double authorMs = step.nsecsElapsed() / 1e6;
+    step.start();
+    if (job.captureThumbnail)
+        state.frame.cover =
+                state.thumbnail.isNull() ? engine.coverImage({ 120, 180 }) : state.thumbnail;
+    const double coverMs = step.nsecsElapsed() / 1e6;
+    if (timing)
+        diagnostic("opening-frame",
+                   { { "capture_ms", captureMs },
+                     { "capture", state.captureTimes },
+                     { "author_ms", authorMs },
+                     { "cover_ms", coverMs } });
+    job.report(OpeningStage::Ready, 100);
+}
+
 void openRetained(OpeningJob &job, OpeningState &state)
 {
     const auto &engine = job.engine;
@@ -319,14 +348,7 @@ void openRetained(OpeningJob &job, OpeningState &state)
         restartBook(job, state);
     if (state.outcome.ready() && !job.cancelled()) {
         restoreHostPassage(job, state);
-        job.report(OpeningStage::Ready, 0);
-        state.frame = capture(*engine, job.positions, false, job.markup, job.markupGeneration,
-                              job.printed, diagnosticsActive() ? &state.captureTimes : nullptr);
-        state.frame.author = engine->author();
-        if (job.captureThumbnail)
-            state.frame.cover =
-                    state.thumbnail.isNull() ? engine->coverImage({ 120, 180 }) : state.thumbnail;
-        job.report(OpeningStage::Ready, 100);
+        captureFirstFrame(job, state);
     }
     state.modelMs = state.timer.elapsed() - modelStart;
 }
@@ -378,14 +400,7 @@ void openCold(OpeningJob &job, OpeningState &state)
             locate(job, state, state.initial);
         if (outcome.ready()) {
             restoreHostPassage(job, state);
-            job.report(OpeningStage::Ready, 0);
-            state.frame = capture(*engine, job.positions, false, job.markup, job.markupGeneration,
-                                  job.printed, diagnosticsActive() ? &state.captureTimes : nullptr);
-            state.frame.author = engine->author();
-            if (job.captureThumbnail)
-                state.frame.cover = state.thumbnail.isNull() ? engine->coverImage({ 120, 180 })
-                                                             : state.thumbnail;
-            job.report(OpeningStage::Ready, 100);
+            captureFirstFrame(job, state);
         }
     }
     state.modelMs = state.timer.elapsed() - modelStart;

@@ -15,8 +15,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QVector>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -175,24 +177,28 @@ int main(int argc, char **argv)
                     "Cannot write user CSS");
         };
         QJsonObject retainedSettings;
-        auto retainedHit = [&] {
+        auto events = [&](const QString &name) {
             flushDiagnostics();
             QFile log(directory.path() + "/diagnostics/events.jsonl");
             require(log.open(QIODevice::ReadOnly), "Cannot read opening diagnostics");
-            QJsonObject last, position;
+            QVector<QJsonObject> found;
             while (!log.atEnd()) {
                 const auto entry = QJsonDocument::fromJson(log.readLine()).object();
-                if (entry.value("event").toString() == "opening-position")
-                    position = entry;
-                if (entry.value("event").toString() == "opening-phases") {
-                    last = entry;
+                if (entry.value("event").toString() == name) {
+                    found.append(entry);
                 }
             }
-            require(!last.isEmpty(), "No opening phases were recorded");
-            require(position.value("source").toString()
-                            == (retainedSettings.isEmpty() ? "start" : "local"),
+            return found;
+        };
+        auto retainedHit = [&] {
+            const auto phases = events("opening-phases");
+            const auto positions = events("opening-position");
+            require(!phases.isEmpty(), "No opening phases were recorded");
+            require(!positions.isEmpty()
+                            && positions.last().value("source").toString()
+                                    == (retainedSettings.isEmpty() ? "start" : "local"),
                     "Opening log reported the wrong position source");
-            return last.value("retained_book_hit").toBool();
+            return phases.last().value("retained_book_hit").toBool();
         };
         auto release = [&](bool keep = false) {
             retainedSettings = keep ? session->state() : QJsonObject{};
@@ -309,6 +315,21 @@ int main(int argc, char **argv)
                 "Local cached reopening changed the page");
         require(session->resourceStats()["peak_bytes"].toDouble() <= ResourceCache::budgetBytes,
                 "Local opening exceeded the source-cache budget");
+        // Each opening sets up fonts again once the last document has closed.
+        // The second one reuses the first one's discovery.
+        const auto setups = events("font-setup");
+        require(setups.size() >= 2 && setups.first().value("discovery").toString() == "none-kept"
+                        && setups.first().contains("discovery_ms")
+                        && setups.last().value("discovery").toString() == "reused"
+                        && !setups.last().contains("discovery_ms")
+                        && setups.last().contains("register_ms"),
+                "Font setup did not report reusing its discovery");
+        const auto frames = events("opening-frame");
+        require(frames.size() == 2 && frames.last().contains("cover_ms")
+                        && frames.last().contains("author_ms")
+                        && frames.last().value("capture").toObject().contains("image_ms")
+                        && frames.last().value("capture").toObject().contains("resources_ms"),
+                "Opening did not time the steps of its first frame");
         const auto publication = session->sourceHash();
         release(true);
         provider.id = "test.first";
