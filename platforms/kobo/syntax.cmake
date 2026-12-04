@@ -156,7 +156,7 @@ function(copy_sdk sdk image partial failure)
         list(POP_FRONT copies source destination)
         get_filename_component(parent "${partial}/${destination}" DIRECTORY)
         file(MAKE_DIRECTORY "${parent}")
-        execute_process(COMMAND "${engine}" cp -q "${container}:${source}" "${partial}/${destination}"
+        execute_process(COMMAND "${engine}" cp "${container}:${source}" "${partial}/${destination}"
             RESULT_VARIABLE status OUTPUT_QUIET ERROR_VARIABLE error)
         if(NOT status EQUAL 0)
             set(error_message "Cannot copy ${source} from the ${sdk} image: ${error}")
