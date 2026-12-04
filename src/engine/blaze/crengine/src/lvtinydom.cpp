@@ -5936,6 +5936,7 @@ bool ldomDocument::partialRender( ldomNode * node ) {
     // applyDocumentStyleSheet(); // not needed (should only do something on FB2)
     node->initNodeStyleRecursive(NULL); // (no callback)
     _styleSheetCache.clear();
+    _stylesheet.forgetScope(); // Blaze: its rules were made from that cache.
     _stylesheet.pop();
     node->initNodeRendMethodRecursive();
     _koblazeChangedMethodsKnown = false;
@@ -6049,6 +6050,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
     if ( !_rendered ) {
         // We have loaded the document and applied styles: drop this cache
         _styleSheetCache.clear();
+        _stylesheet.forgetScope(); // Blaze: its rules were made from that cache.
     }
     bool was_just_rendered_from_cache = _just_rendered_from_cache; // cleared by checkRenderContext()
     if ( !checkRenderContext() ) {
@@ -6143,6 +6145,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
             applyDocumentStyleSheet();
             getRootNode()->initNodeStyleRecursive( callback );
             _styleSheetCache.clear();
+            _stylesheet.forgetScope(); // Blaze: its rules were made from that cache.
         }
 
         CRLog::trace("init render method...");
@@ -9676,34 +9679,70 @@ bool ldomNode::applyNodeStylesheet()
     //     <body><stylesheet>css content</stylesheet>...</body>
 
     bool stylesheetChanged = false;
+    ldomDocument * doc = getDocument();
+    ldomNode * styleNode = getChildCount() > 0 ? getChildNode(0) : NULL;
+    if ( styleNode && styleNode->getNodeId() != el_stylesheet )
+        styleNode = NULL;
+    const bool linked = getNodeId() == el_DocFragment && hasAttribute(attr_StyleSheet);
+    if ( !linked && !styleNode )
+        return false;
+
+    // Blaze: the stylesheets and everything else their rules depend on. In a book
+    // whose files link the same stylesheets, each DocFragment reuses the rules of
+    // the one before instead of copying and merging them again.
+    lString32 key;
+    key << ( linked ? U"1" : U"0" );
+    key << getAttributeValue(attr_StyleSheet) << U"\n";
+    if ( styleNode )
+        key << U"1" << styleNode->getAttributeValue(attr_href) << U"\n" << styleNode->getText();
+    key << U"\n" << fmt::decimal(doc->getPageWidth()) << U"x" << fmt::decimal(doc->getPageHeight())
+        << U"/" << fmt::decimal(doc->getScreenWidth()) << U"x" << fmt::decimal(doc->getScreenHeight())
+        << U"/" << fmt::decimal(doc->getDocFlags());
 
     // Remember this DocFragment's index for the duration of CSS
     // parsing, so registerFontFace() can scope @font-face rules to this DocFragment.
     if ( getNodeId() == el_DocFragment )
-        getDocument()->setParsingDocFragmentIdx((int)getNodeIndex());
+        doc->setParsingDocFragmentIdx((int)getNodeIndex());
 
-    if ( getNodeId() == el_DocFragment && hasAttribute(attr_StyleSheet) ) {
+    if ( const LVArray<LVStyleSheet::LVFontFaceDecl> * reused = doc->_stylesheet.reuseScope(key) ) {
+        const LVArray<LVStyleSheet::LVFontFaceDecl> fontFaces = *reused;
+        for ( int i = 0; i < fontFaces.length(); i++ ) {
+            const LVStyleSheet::LVFontFaceDecl & d = fontFaces[i];
+            doc->registerFontFace(d.url, d.face, d.weight, d.width, d.italic, d.isLocal);
+        }
+        if ( getNodeId() == el_DocFragment )
+            doc->setParsingDocFragmentIdx(-1);
+        return true;
+    }
+    LVArray<LVStyleSheet::LVFontFaceDecl> fontFaces;
+    // A cancelled style pass can unwind from inside the parse.
+    struct Recording {
+        ldomDocument * doc;
+        ~Recording() { doc->koblazeRecordFontFaces(NULL); }
+    } recording { doc };
+    doc->koblazeRecordFontFaces(&fontFaces);
+
+    if ( linked ) {
         getDocument()->_stylesheet.push();
         stylesheetChanged = getDocument()->parseStyleSheet(getAttributeValue(attr_StyleSheet));
         if ( !stylesheetChanged )
             getDocument()->_stylesheet.pop();
     }
-    if ( getChildCount() > 0 ) {
-        ldomNode *styleNode = getChildNode(0);
-
-        if ( styleNode && styleNode->getNodeId()==el_stylesheet ) {
-            if ( false == stylesheetChanged) {
-                getDocument()->_stylesheet.push();
-            }
-            if ( getDocument()->parseStyleSheet(styleNode->getAttributeValue(attr_href),
-                                                styleNode->getText()) ) {
-                stylesheetChanged = true;
-            } else if (false == stylesheetChanged) {
-                getDocument()->_stylesheet.pop();
-            }
+    if ( styleNode ) {
+        if ( false == stylesheetChanged) {
+            getDocument()->_stylesheet.push();
+        }
+        if ( getDocument()->parseStyleSheet(styleNode->getAttributeValue(attr_href),
+                                            styleNode->getText()) ) {
+            stylesheetChanged = true;
+        } else if (false == stylesheetChanged) {
+            getDocument()->_stylesheet.pop();
         }
     }
 
+    doc->koblazeRecordFontFaces(NULL);
+    if ( stylesheetChanged )
+        doc->_stylesheet.rememberScope(key, fontFaces);
     if ( getNodeId() == el_DocFragment )
         getDocument()->setParsingDocFragmentIdx(-1);
 
@@ -23443,6 +23482,11 @@ bool ldomDocument::registerFontFace(lString32 url, lString8 face, int weight, in
 {
     if (url.empty() || face.empty())
         return false;
+    if ( _koblazeFontFaces ) {
+        LVStyleSheet::LVFontFaceDecl decl;
+        decl.url = url; decl.face = face; decl.weight = weight; decl.width = width; decl.italic = italic; decl.isLocal = isLocal;
+        _koblazeFontFaces->add(decl);
+    }
     int docFragIdx = _parsingDocFragmentIdx;
     // Blaze: the host does not use the fonts of this document. List the
     // font, and do not read its file.

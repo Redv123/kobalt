@@ -146,6 +146,18 @@ Upstream `LVStyleSheet::push()` copies every selector chain with `dup()`, and `p
 
 **Upstream:** present upstream. We did not measure this change on its own.
 
+### DocFragments that link the same stylesheets reuse its rules
+
+**Summary:** a DocFragment whose stylesheets match the previous one takes over that fragment's merged rules instead of copying and merging them again.
+
+Even with the parsed files cached in `StyleSheetCache`, every DocFragment copies the selector chains of the document sheet and merges a copy of each linked file into them, and its `pop()` frees them all. This happens once while the book is parsed and once in each style pass. A Japanese EPUB with 1,420 XHTML files, each linking the same 160 KB of CSS, spent about 12% of opening in this work. On a Linux desktop, on one core, with Noto Serif CJK JP, opening took 9.8 s before the change and 7.6 s after it. The pages and page images of four Japanese books were unchanged.
+
+`applyNodeStylesheet()` builds a key from everything the rules depend on: the `StyleSheet` attribute, the href and text of the `<stylesheet>` child, the page and screen sizes, and the document flags. `rememberScope()` marks the scope with this key. `pop()` then keeps the scope's chains, class index and `@font-face` registrations instead of freeing them. The next DocFragment with the same key calls `reuseScope()`, which swaps the kept chains in and makes the same `@font-face` registrations for its own index. Each change to a sheet gives it a generation number that is never used again, and `pop()` restores the number of the rules it puts back. Kept rules are used only on the generation they were made on. The document drops them wherever it clears `StyleSheetCache`, because the font families that the CSS maps can change between style passes.
+
+**Code:** `ScopeMemo`, `rememberScope`, `reuseScope` and `forgetScope` in [lvstsheet.h](crengine/include/lvstsheet.h); `changed`, `pop` and `reuseScope` in [lvstsheet.cpp](crengine/src/lvstsheet.cpp); and `applyNodeStylesheet`, `registerFontFace` and the three `forgetScope` calls in [lvtinydom.cpp](crengine/src/lvtinydom.cpp). It relies on the previous entry, because upstream `push()` copies every chain anyway.
+
+**Upstream:** present upstream.
+
 ### Sibling walks find the next child fast
 
 **Summary:** a walk over the children of a large parent is linear, not quadratic.

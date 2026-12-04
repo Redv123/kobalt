@@ -2938,6 +2938,9 @@ private:
     // Set by applyNodeStylesheet() for the duration of each DocFragment's
     // parseStyleSheet() call, then reset.
     int _parsingDocFragmentIdx;
+    // Blaze: while applyNodeStylesheet() parses, the @font-face rules it registers,
+    // so that a later DocFragment can reuse its rules, see LVStyleSheet::reuseScope().
+    LVArray<LVStyleSheet::LVFontFaceDecl> * _koblazeFontFaces = NULL;
 
     lString8Collection _fontFamilyFonts;
 
@@ -2970,6 +2973,8 @@ public:
     /// to scope @font-face registrations to the correct DocFragment, or -1 for global.
     void setParsingDocFragmentIdx(int idx) { _parsingDocFragmentIdx = idx; }
     int  getParsingDocFragmentIdx() const  { return _parsingDocFragmentIdx; }
+    /// Blaze: collect the @font-face rules that registerFontFace() sees, or stop with NULL.
+    void koblazeRecordFontFaces( LVArray<LVStyleSheet::LVFontFaceDecl> * fontFaces ) { _koblazeFontFaces = fontFaces; }
 
 #if BUILD_LITE!=1
 #if USE_LIBUNIBREAK == 1

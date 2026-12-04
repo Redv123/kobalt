@@ -22,6 +22,7 @@
 #include <QtEndian>
 #include "publication/zip_resource.h"
 #include <QDir>
+#include <QSet>
 #include "publication/publication.h"
 
 using namespace kobalt;
@@ -1517,6 +1518,111 @@ void checkEmbeddedFontIndex()
 }
 
 // Entity declarations that Qt 5.2 could expand without a limit are refused.
+// A scope reuses remembered rules only on the same rules and with the same key.
+void checkStyleScopeReuse()
+{
+    EngineDocument model(test::readerFonts());
+    openPublication(model,
+                    test::publisherPackage("en", "Scopes",
+                                           { { "c.xhtml", test::publisherHtml("<p>Text</p>") } },
+                                           "<itemref idref=\"c.xhtml\"/>"));
+    LVStyleSheet sheet(ReaderLocationProbe::view(model).getDocument());
+    const LVArray<LVStyleSheet::LVFontFaceDecl> none;
+    sheet.parse("p { text-indent: 1em }");
+    const auto base = sheet.getHash();
+    sheet.push();
+    sheet.parse("p { color: red }");
+    const auto inner = sheet.getHash();
+    require(inner != base, "The scope did not change the rules");
+    sheet.rememberScope(U"red", none);
+    sheet.pop();
+    require(sheet.getHash() == base, "Closing a remembered scope did not restore the rules");
+    require(!sheet.reuseScope(U"blue"), "A scope with another key was reused");
+    for (int round = 0; round < 2; ++round) {
+        require(sheet.reuseScope(U"red"), "A remembered scope was not reused");
+        require(sheet.getHash() == inner, "A reused scope did not hold the remembered rules");
+        sheet.pop();
+        require(sheet.getHash() == base, "Closing a reused scope did not restore the rules");
+    }
+
+    // A scope remembered inside another scope opened on rules that are gone once the
+    // outer scope closes, even when the rules that follow are changed the same number of times.
+    sheet.push();
+    sheet.parse("p { color: green }");
+    sheet.push();
+    sheet.parse("p { color: blue }");
+    sheet.rememberScope(U"nested", none);
+    sheet.pop();
+    sheet.pop();
+    sheet.parse("p { color: yellow }");
+    require(!sheet.reuseScope(U"nested"), "A scope was reused on other rules");
+    sheet.push();
+    sheet.parse("p { color: blue }");
+    sheet.rememberScope(U"blue", none);
+    sheet.pop();
+    sheet.parse("p { color: black }");
+    require(!sheet.reuseScope(U"blue"), "A scope was reused after the rules under it changed");
+    sheet.push();
+    sheet.parse("p { color: blue }");
+    sheet.rememberScope(U"blue", none);
+    sheet.pop();
+    sheet.forgetScope();
+    require(!sheet.reuseScope(U"blue"), "A forgotten scope was reused");
+}
+
+// Files that link the same stylesheet share its rules, and each still gets its own
+// fonts; a file with more styles, or other ones, does not get the shared rules.
+void checkSharedStylesheets()
+{
+    test::BookFiles files;
+    QByteArray spine;
+    const QByteArray styles[] = { "a", "a", "a", "a+", "b", "a", "a" };
+    for (int at = 0; at < 7; ++at) {
+        const auto name = QByteArray("c") + QByteArray::number(at) + ".xhtml";
+        auto html = test::publisherHtml("<p>Chapter " + QByteArray::number(at) + "</p>");
+        html.replace("<head>",
+                     "<head><link rel=\"stylesheet\" type=\"text/css\" href=\"" + styles[at].left(1)
+                             + ".css\"/>");
+        if (styles[at].endsWith('+'))
+            html.replace("</head>", "<style>p { color: #123456 }</style></head>");
+        files[name] = html;
+        spine += "<itemref idref=\"" + name + "\"/>";
+    }
+    files["a.css"] = "@font-face { font-family: Gaiji; src: url(g.ttf) } p { color: #ff0000 }";
+    files["b.css"] = "p { color: #0000ff }";
+    QFile font(test::readerAssets().file("fonts/ebook-core/NV_Bitter-Regular.ttf"));
+    require(font.open(QIODevice::ReadOnly), "Cannot read the font");
+    files["g.ttf"] = font.readAll();
+    EngineDocument model(test::readerFonts());
+    openPublication(model, test::publisherPackage("en", "Shared styles", files, spine));
+    auto *document = ReaderLocationProbe::view(model).getDocument();
+    ldomNode *fragments = document->getRootNode()->getChildNode(0);
+    require(fragments && fragments->getChildCount() == 7,
+            "The book does not have one fragment per file");
+    const lUInt32 colors[] = {
+        0xff0000, 0xff0000, 0xff0000, 0x123456, 0x0000ff, 0xff0000, 0xff0000
+    };
+    QSet<int> fonts;
+    const auto &list = document->getEmbeddedFontList();
+    for (int at = 0; at < list.length(); ++at)
+        if (list[at]->getFace() == "Gaiji")
+            fonts.insert(list[at]->getDocFragmentIdx());
+    for (int at = 0; at < 7; ++at) {
+        ldomNode *fragment = fragments->getChildNode(at);
+        ldomXPointerEx paragraph(fragment, 0);
+        require(paragraph.nextVisibleText(), "A chapter has no text");
+        ldomNode *p = paragraph.getNode()->getParentNode();
+        require(p && p->getNodeName() == "p" && !p->getStyle().isNull(),
+                "A chapter has no styled paragraph");
+        require(lUInt32(p->getStyle()->color.value) == colors[at],
+                qPrintable(QStringLiteral("Chapter %1 has the colour %2")
+                                   .arg(at)
+                                   .arg(p->getStyle()->color.value, 0, 16)));
+        require(fonts.contains(int(fragment->getNodeIndex())) == (styles[at] != "b"),
+                qPrintable(QStringLiteral("Chapter %1 has the wrong fonts").arg(at)));
+    }
+}
+
 bool entitiesRefused(const QByteArray &doctype)
 {
     QXmlStreamReader xml(doctype + "<html/>");
@@ -1536,6 +1642,8 @@ int main(int argc, char **argv)
     }
     checkNarrativeBoundaries();
     checkEmbeddedFontIndex();
+    checkStyleScopeReuse();
+    checkSharedStylesheets();
     require(!entitiesRefused(
                     "<!DOCTYPE html [<!ENTITY nbsp \"&#160;\"><!ENTITY mdash \"&#x2014;\">]>"),
             "Short character entities are refused");
