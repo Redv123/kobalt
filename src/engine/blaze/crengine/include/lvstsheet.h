@@ -308,10 +308,29 @@ private:
         int selectorCount;
         std::unique_ptr<LVPtrVector<LVCssSelector>> selectors;
         std::unique_ptr<LVCssClassIndex> index;
+        lUInt64 generation;
+        // Blaze: set by rememberScope(); pop() then keeps the rules of the scope.
+        lString32 key;
+        LVArray<LVFontFaceDecl> fontFaces;
     };
     std::vector<SavedScope> _stack;
     void copySelectorsTo(LVPtrVector<LVCssSelector> & target) const;
     void detachScope();
+    // Blaze: names the rules the sheet holds. A change takes a number that was never
+    // used, and pop() puts the number of the restored rules back.
+    lUInt64 _generation = 0;
+    void changed();
+    // Blaze: the rules of the last remembered scope, for the next scope that opens on
+    // the same rules with the same key, see reuseScope().
+    struct ScopeMemo {
+        lString32 key;
+        lUInt64 baseGeneration = 0;
+        lUInt64 generation = 0;
+        int selectorCount = 0;
+        std::unique_ptr<LVPtrVector<LVCssSelector>> selectors;
+        std::unique_ptr<LVCssClassIndex> index;
+        LVArray<LVFontFaceDecl> fontFaces;
+    } _memo;
     // Blaze: only the live document sheets build a class index.
     std::unique_ptr<LVCssClassIndex> _classIndex;
     void rebuildClassIndex() {
@@ -369,24 +388,19 @@ public:
     // save current state of stylesheet
     void push()
     {
-        _stack.push_back({ _selector_count, nullptr, nullptr });
+        _stack.push_back({ _selector_count, nullptr, nullptr, _generation, lString32(), LVArray<LVFontFaceDecl>() });
     }
-    bool pop()
-    {
-        if (_stack.empty())
-            return false;
-        auto & saved = _stack.back();
-        _selector_count = saved.selectorCount;
-        if (saved.selectors) {
-            _selectors.swap(*saved.selectors);
-            if (!saved.index && _classIndex)
-                rebuildClassIndex(); // Indexing was enabled inside this scope.
-            else
-                _classIndex = std::move(saved.index);
-        }
-        _stack.pop_back();
-        return true;
-    }
+    bool pop();
+    /// Blaze: keep the rules of the innermost scope when it is popped, for
+    /// reuseScope() with the same key. The key must name everything the rules
+    /// were made from; fontFaces are the rules' @font-face registrations.
+    void rememberScope( const lString32 & key, const LVArray<LVFontFaceDecl> & fontFaces );
+    /// Blaze: open a scope holding the remembered rules, if the last remembered
+    /// scope had this key and opened on the rules the sheet holds now. Returns
+    /// the @font-face registrations to make again, or NULL with nothing opened.
+    const LVArray<LVFontFaceDecl> * reuseScope( const lString32 & key );
+    /// Blaze: drop the remembered rules, for when what made them may change.
+    void forgetScope() { _memo = ScopeMemo(); }
 
     /// remove all rules from stylesheet
     void clear() {
@@ -395,6 +409,8 @@ public:
         rebuildClassIndex();
         _stack.clear();
         _fontFaceDecls.clear();
+        forgetScope();
+        changed();
     }
     /// set document to retrieve ID values from
     void setDocument( lxmlDocBase * doc ) { _doc = doc; }
