@@ -261,6 +261,33 @@ static void restoreHostPassage(const OpeningJob &job)
         job.engine->goToPlatform(job.positions, job.exactHostPassage, nullptr);
 }
 
+// The first page, its author and cover. On a Kobo this once took 4.5 seconds
+// after the layout of a book with 1,420 files, in steps without timings.
+void captureFirstFrame(OpeningJob &job, OpeningState &state)
+{
+    auto &engine = *job.engine;
+    const bool timing = diagnosticsActive();
+    QJsonObject times;
+    QElapsedTimer step;
+    step.start();
+    state.frame = capture(engine, job.positions, false, job.markup, job.markupGeneration,
+                          job.printed, timing ? &times : nullptr);
+    const double captureMs = step.nsecsElapsed() / 1e6;
+    step.start();
+    state.frame.author = engine.author();
+    const double authorMs = step.nsecsElapsed() / 1e6;
+    step.start();
+    state.frame.cover = engine.coverImage({ 120, 180 });
+    const double coverMs = step.nsecsElapsed() / 1e6;
+    if (timing)
+        diagnostic("opening-frame",
+                   { { "capture_ms", captureMs },
+                     { "capture", times },
+                     { "author_ms", authorMs },
+                     { "cover_ms", coverMs } });
+    job.report(OpeningStage::Ready, 100);
+}
+
 void openRetained(OpeningJob &job, OpeningState &state)
 {
     const auto &engine = job.engine;
@@ -279,11 +306,7 @@ void openRetained(OpeningJob &job, OpeningState &state)
         state.outcome = engine->restoreSavedPosition(job.saved.value("position").toString());
     if (state.outcome.ready() && !job.cancelled()) {
         restoreHostPassage(job);
-        state.frame = capture(*engine, job.positions, false, job.markup, job.markupGeneration,
-                              job.printed);
-        state.frame.author = engine->author();
-        state.frame.cover = engine->coverImage({ 120, 180 });
-        job.report(OpeningStage::Ready, 100);
+        captureFirstFrame(job, state);
     }
     state.modelMs = state.timer.elapsed() - modelStart;
 }
@@ -317,11 +340,7 @@ void openCold(OpeningJob &job, OpeningState &state)
         if (outcome.ready()) {
             restoreHostPassage(job);
             job.report(OpeningStage::Ready, 0);
-            state.frame = capture(*engine, job.positions, false, job.markup, job.markupGeneration,
-                                  job.printed);
-            state.frame.author = engine->author();
-            state.frame.cover = engine->coverImage({ 120, 180 });
-            job.report(OpeningStage::Ready, 100);
+            captureFirstFrame(job, state);
         }
     }
     state.modelMs = state.timer.elapsed() - modelStart;

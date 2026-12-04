@@ -68,6 +68,8 @@ Native position export and save events include a safe `error_code`; native saves
   - A nested span, `reader-annotation-presentation`, covers annotation preparation.
   - After the wait, `reader-show` covers the first show with its style-sheet polish and layout, and `reader-first-paints` the deferred paints before the opening view goes. Where Nickel shows the reader as a page, the page is pushed empty before the reader window is built (`nickel-page-opened`), and the reader is built as its child: a reader that moved into the page after it was built had every widget's style sheets worked out again at each move. That push is part of `window_ms`. `reader-presentation-wait` ends after the annotations are prepared.
   - `page-estimate-words` and `page-estimate-chapters` separate word counting and chapter-page publication from the estimate steps.
+  - `font-setup` follows each start of the engine's font manager, which closes with the last document. `discovery` is `reused` when the kept font discovery still applies. Otherwise it gives the reason: `none-kept`, `no-files`, or `files` with the number of added, removed or changed font files of each origin (`recommended`, `built-in`, `sideloaded`, `interface`), never their paths. The `_ms` fields time the manager, the file stamp, the discovery when it ran, registration, fallback faces and hyphenation.
+  - `opening-frame` times the first frame after the layout: `capture_ms` with its steps in `capture` (as in `render-end`), `author_ms` and `cover_ms`.
   - These spans use the existing detailed `operation-start` and `operation-end` records. Their durations can overlap; do not add nested durations together.
 
 - Input events show when navigation was delivered and accepted.
@@ -78,7 +80,7 @@ Native position export and save events include a safe `error_code`; native saves
   - Ignored gestures do not extend the window. This filter does not cancel a genuine later retry or diagnose an initial stall.
 
 - Render events follow a page through the worker and GUI.
-  - `render-end` gives `move_ms` for the appearance, turn or jump and `capture_ms` for the frame, with the steps of the capture in `capture` (`image_ms`, `markup_ms`, `links_ms`, `state_ms`, `position_ms`, `chapters_ms`, and `page_start_ms` for the start of the page and its printed page label).
+  - `render-end` gives `move_ms` for the appearance, turn or jump and `capture_ms` for the frame, with the steps of the capture in `capture` (`image_ms`, `markup_ms`, `links_ms`, `state_ms`, `position_ms`, `chapters_ms`, `coordinates_ms`, `fonts_ms`, `resources_ms`, and `page_start_ms` for the start of the page and its printed page label).
   - `image_cached` is true when idle work drew the page before the render, and `damage_prepared` when idle work found its changed rectangle.
   - The idle work that prepares the Hybrid switch to the whole book is `Whole-book turn` in `engine-work-start` and `engine-work-end`.
   - `render-queued`, `render-start`, `render-end`, `frame-ready`, `page-paint-start` and `page-turn-painted` trace a render through the worker and GUI. `page-turn-painted` also says with `whole_book` whether the page came from Hybrid's whole-book layout.
