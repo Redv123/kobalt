@@ -29,7 +29,7 @@ public:
         int horizontalMargin = 0, verticalMargin = 0;
         Axis axis = Axis::None;
         // Show the page text at its true size, from cropTop in the body image.
-        bool text = false, sample = false, lifted = false;
+        bool text = false, sample = false, lifted = false, vertical = false;
         int cropTop = 0;
     };
 

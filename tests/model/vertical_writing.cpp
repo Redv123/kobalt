@@ -2,6 +2,7 @@
 #include "check.h"
 #include "epub_fixture.h"
 #include "engine/blaze/adapter/engine_document.h"
+#include "render/page_content.h"
 #include <lvfntman.h>
 #include <QGuiApplication>
 #include <QBuffer>
@@ -140,6 +141,8 @@ int main(int argc, char **argv)
     require(open(model, &error), qPrintable(error));
     require(model.pages() == 2, "Separate writing modes must occupy separate pages");
     const auto v = model.image(0), h = model.image(1);
+    require(kobalt::pageVertical(v), "Vertical chapter page was not marked vertical");
+    require(!kobalt::pageVertical(h), "Horizontal chapter page was marked vertical");
     const auto vb = ink(v), hb = ink(h);
     std::printf("vertical %d,%d %dx%d; horizontal %d,%d %dx%d\n", vb.x(), vb.y(), vb.width(),
                 vb.height(), hb.x(), hb.y(), hb.width(), hb.height());
@@ -411,6 +414,8 @@ int main(int argc, char **argv)
                 }
             }
             require(firstVert > 0, "Could not locate html.vrtl chapter after frontmatter");
+            require(kobalt::pageVertical(probe.image(firstVert)),
+                    "Vertical chapter page was not marked vertical");
             checkMargins(mixedBook, firstVert, "frontmatter-vertical-html");
         }
         // Vertical chapter followed by a horizontal backmatter (>64 nodes) —

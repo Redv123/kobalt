@@ -1910,7 +1910,8 @@ QImage EngineDocument::imageFromAnchor(bool stayInChapter)
         return image(current);
     const int pageIndex = engine_->getBookmarkPage(anchor);
     if (pageIndex < 0 || pageIndex >= list->length()
-        || (list->get(pageIndex)->flags & RN_PAGE_TYPE_COVER))
+        || (list->get(pageIndex)->flags & RN_PAGE_TYPE_COVER)
+        || css_wm_is_vertical(list->get(pageIndex)->writing_mode))
         return image(current);
     const int screen = size_.height() - topMargin_ - bottomMargin_;
     auto chapterLimits = [&] {
@@ -2049,6 +2050,11 @@ QImage EngineDocument::image(int pageNumber)
             : QVector<QRect>{};
     content.textOnly = !buffer.hasImages && !hasColor;
     content.formattingWarning = buffer.hasUnsupportedFormatting;
+    auto *pageList = engine_->getPageList();
+    const int firstColumn = engine_->firstColumn(pageNumber);
+    content.vertical = pageList && firstColumn >= 0 && firstColumn < pageList->length()
+            ? css_wm_is_vertical((*pageList)[firstColumn]->writing_mode)
+            : engine_->isVerticalText();
     setPageContent(result, content);
     // A turn can skip several physical pages of non-linear text.
     const int current = page();

@@ -31,15 +31,19 @@ int main()
     const QImage previous = page;
     content.images = { true, {} };
     content.textOnly = true;
+    content.vertical = true;
     kobalt::setPageContent(page, content);
     require(kobalt::pageTextOnly(page) && !kobalt::pageTextOnly(previous)
+                    && kobalt::pageVertical(page) && !kobalt::pageVertical(previous)
+                    && kobalt::pageContent(page).vertical
                     && kobalt::pageContent(previous).images.rectangles == clipped.images.rectangles,
             "Updating content metadata changed a previously completed image");
     require(kobalt::imageContentId(page) == "illustration-identity"
                     && kobalt::imageContentId(page.copy()) == "illustration-identity",
             "Content updates or image copies lost the illustration identity");
     kobalt::setPageContent(page, {});
-    require(!kobalt::pageContent(page).images.known && !kobalt::pageTextOnly(page),
+    require(!kobalt::pageContent(page).images.known && !kobalt::pageTextOnly(page)
+                    && !kobalt::pageVertical(page),
             "Replacing content with unknown retained old page classification");
     page.setText("kobalt.image_regions", "[[10,10,60,80]]");
     require(kobalt::pageImageAtPoint(page, { 40, 50 }), "Cover was not an image target");
