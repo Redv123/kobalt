@@ -2922,18 +2922,18 @@ bool tinyNodeCollection::createCacheFile()
 {
     if ( _cacheFile )
         return true;
+    // Blaze: without a cache dir, storage compaction calls this for every chunk it would
+    // swap out. Do not build and free an empty cache file each time.
+    if ( !ldomDocCache::enabled() ) {
+        CRLog::error("Cannot swap: cache dir is not initialized");
+        return false;
+    }
     CacheFile * f = new CacheFile(_DOMVersionRequested);
     //lString32 cacheFileName("/tmp/cr3swap.tmp");
 
     lString32 fname = getProps()->getStringDef( DOC_PROP_FILE_NAME, "noname" );
     lUInt32 sz = (lUInt32)getProps()->getInt64Def(DOC_PROP_FILE_SIZE, 0);
     lUInt32 crc = (lUInt32)getProps()->getIntDef(DOC_PROP_FILE_CRC32, 0);
-
-    if ( !ldomDocCache::enabled() ) {
-        CRLog::error("Cannot swap: cache dir is not initialized");
-        delete f;
-        return false;
-    }
 
     CRLog::info("ldomDocument::createCacheFile() - initialized swapping of document %s to cache file", UnicodeToUtf8(fname).c_str() );
 
