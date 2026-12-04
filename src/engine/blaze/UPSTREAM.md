@@ -168,6 +168,16 @@ Looking up the index of a child scans the child list from the start. Blaze first
 
 **Upstream:** present upstream.
 
+### Storage compaction without a cache dir does not build cache files
+
+**Summary:** `createCacheFile()` checks that the document cache is enabled before it builds a `CacheFile`.
+
+When a document's text, elements or rendered rects exceed the storage limit, `ldomDataStorageManager::compact()` calls `createCacheFile()` for each chunk it would swap out. Without a cache dir, each call built a `CacheFile` with a 1,024-bucket index, found that the cache was not enabled, and freed it again. A Japanese EPUB with 1,420 files exceeds the limits for all three. Opening it without a cache dir, on a Linux desktop on one core with Noto Serif CJK JP, took 7.6 s before the change and 6.9 s after it, with the same pages. The work is skipped only when the call would fail anyway.
+
+**Code:** `tinyNodeCollection::createCacheFile` in [lvtinydom.cpp](crengine/src/lvtinydom.cpp).
+
+**Upstream:** present upstream.
+
 ### Glyph bitmap lookup
 
 **Summary:** a font finds a cached bitmap by searching one of 32 buckets. The global cache still evicts glyphs by recency and holds 256 KiB of bitmap entries.
