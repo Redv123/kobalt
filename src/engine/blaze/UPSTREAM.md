@@ -390,7 +390,7 @@ When the EPUB 3 navigation document supplies the contents but no printed pages, 
 
 **Summary:** `writing-mode: vertical-rl`, with pages that can each use their own writing mode.
 
-Blaze lays out and draws vertical text for Japanese books. This includes upright and rotated glyphs, ruby, emphasis marks (`text-emphasis`), tate-chu-yoko, logical CSS properties, and borders and backgrounds in vertical boxes. A horizontal fragment in a vertical book, such as an author biography, gets horizontal pages. Each page records its writing mode for drawing and hit testing. The layout follows JLReq and the JFM model of LuaTeX-ja. `vertical-lr` and the sideways modes are not supported yet. It is a large change.
+Blaze lays out and draws vertical text for Japanese books. This includes upright and rotated glyphs, ruby, emphasis marks (`text-emphasis`), tate-chu-yoko, logical CSS properties, and borders and backgrounds in vertical boxes. A horizontal fragment in a vertical book, such as an author biography, gets horizontal pages, and a vertical fragment after horizontal frontmatter still receives the document page width for column-direction page splitting. Each page records its writing mode for drawing and hit testing. The layout follows JLReq and the JFM model of LuaTeX-ja. `vertical-lr` and the sideways modes are not supported yet. It is a large change.
 
 Vertical runs use fallback fonts at their nominal size, without x-height matching, and the font manager keeps one such font for each place in the fallback chain. Reusing it cut the paint CPU time of mixed-script vertical text by about a quarter.
 

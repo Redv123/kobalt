@@ -10657,8 +10657,10 @@ int renderBlockElement(LVRendPageContext & context, ldomNode * enode, int x, int
                 }
             }
         }
-        int page_width = (css_wm_is_vertical(writing_mode))
-                         ? enode->getDocument()->getPageWidth() : 0;
+        // Blaze: always pass the document page width to FlowState so that
+        // switchWritingMode() can register the vertical page-split stride even
+        // when the shallow root scan did not reach a later vertical-rl fragment.
+        int page_width = enode->getDocument() ? enode->getDocument()->getPageWidth() : 0;
         // Create a flow state (aka "block formatting context") for the rendering
         // of this block and all its children.
         // (We are called when rendering the root node, and when rendering each float
