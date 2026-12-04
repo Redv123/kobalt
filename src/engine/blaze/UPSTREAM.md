@@ -194,6 +194,16 @@ A reading font without CJK glyphs shaped every Japanese run with HarfBuzz only t
 
 **Upstream:** present upstream.
 
+### HarfBuzz keeps more FreeType glyph metrics
+
+**Summary:** Kobalt builds HarfBuzz with 4,096-entry glyph metric caches in `hb-ft`, not 256, so vertical CJK text does not load the same glyphs again.
+
+`hb-ft` caches horizontal advances, vertical advances and vertical origins in direct-mapped caches of 256 entries for each font. A chapter of Japanese text uses thousands of glyphs, so the entries keep replacing each other. A miss in the vertical origin cache calls `FT_Load_Glyph()`, which interprets the whole CFF charstring. On a Linux desktop, on one core, laying out vertical Japanese books with Noto Serif CJK JP took 31% to 45% less time; horizontal books did not change. Pages and page images were unchanged, because the cache only remembers values. The caches take about 48 KB for each HarfBuzz font instead of 3 KB. This is a patch to HarfBuzz, not to CREngine; it applies to any CREngine build that uses `hb-ft`.
+
+**Code:** [harfbuzz-ft-metric-cache.patch](../../../dependencies/patches/harfbuzz-ft-metric-cache.patch).
+
+**Upstream:** present upstream.
+
 ### Shape a single character once
 
 **Summary:** each face keeps up to 32 results for runs that start with one character and produce one glyph.

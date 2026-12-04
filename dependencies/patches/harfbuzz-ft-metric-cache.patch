@@ -1,0 +1,13 @@
+--- a/src/hb-ft.cc
++++ b/src/hb-ft.cc
+@@ -86,7 +86,9 @@
+  */
+ 
+ 
+-using hb_ft_advance_cache_t = hb_cache_t<16, 24, 8, false>;
++/* Kobalt: 4096 entries, not 256. CJK text uses thousands of glyphs, and a miss
++ * in the vertical origin cache loads the whole glyph. */
++using hb_ft_advance_cache_t = hb_cache_t<16, 24, 12, false>;
+ 
+ static void _hb_ft_face_destroy_static (void *data);
+ 
