@@ -83,7 +83,8 @@ PageContent pageContent(const QImage &image)
              pageTextOnly(image),
              image.text("kobalt.image_only") == "true",
              pageFormattingWarning(image),
-             pageNeedsTextSample(image) };
+             pageNeedsTextSample(image),
+             pageVertical(image) };
 }
 
 void setPageContent(QImage &image, const PageContent &content)
@@ -96,6 +97,7 @@ void setPageContent(QImage &image, const PageContent &content)
     image.setText("kobalt.animation_text_only", content.textOnly ? "true" : "false");
     image.setText("kobalt.image_only", content.imageOnly ? "true" : "false");
     image.setText("kobalt.formatting_warning", content.formattingWarning ? "true" : "false");
+    image.setText("kobalt.vertical", content.vertical ? "true" : "false");
 }
 
 bool pageFormattingWarning(const QImage &image)
@@ -111,6 +113,11 @@ bool pageTextOnly(const QImage &image)
 bool pageNeedsTextSample(const QImage &image)
 {
     return image.text("kobalt.sample_text") == "true";
+}
+
+bool pageVertical(const QImage &image)
+{
+    return image.text("kobalt.vertical") == "true";
 }
 
 bool pageHasColour(const QImage &image)

@@ -194,6 +194,36 @@ void dismissedContent()
     preview.clear();
     require(image.isDetached(), "Dismissed appearance preview retained its image");
 
+    {
+        QImage verticalPage(400, 800, QImage::Format_RGB32);
+        verticalPage.fill(Qt::white);
+        QPainter verticalPainter(&verticalPage);
+        verticalPainter.fillRect(QRect(320, 40, 24, 720), Qt::black);
+        verticalPainter.fillRect(QRect(260, 40, 24, 720), Qt::black);
+        verticalPainter.end();
+
+        reader::AppearancePreview::Content content;
+        content.page = verticalPage.size();
+        content.bodyHeight = verticalPage.height();
+        content.body = verticalPage;
+        content.text = true;
+        content.vertical = true;
+        content.cropTop = 24;
+        preview.resize(400, 400);
+        preview.setContent(content);
+        preview.show();
+        const QImage rendered = preview.grab().toImage();
+        int inkRows = 0;
+        for (int y = rendered.height() / 2; y < rendered.height() - 10; ++y) {
+            if (qGray(rendered.pixel(330, y)) < 128)
+                ++inkRows;
+        }
+        require(inkRows > rendered.height() / 4,
+                "Vertical text preview collapsed instead of showing vertical columns");
+        preview.hide();
+        preview.clear();
+    }
+
     reader::SettingsPanel settings(&host, {});
     settings.show();
     settings.settingsTabButtons[int(reader::SettingsPage::Styling)]->click();

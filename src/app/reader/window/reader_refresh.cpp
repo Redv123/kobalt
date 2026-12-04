@@ -481,6 +481,7 @@ void Reader::syncAppearancePreview()
         if (!sample && !illustrated)
             content.body = settings->image();
     }
+    content.vertical = pageVertical(content.body);
     appearancePreview->setContent(std::move(content));
     appearancePreview->show();
 }

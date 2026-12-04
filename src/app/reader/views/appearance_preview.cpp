@@ -59,7 +59,8 @@ void AppearancePreview::setContent(Content next)
             && content.verticalMargin == next.verticalMargin && same(content.header, next.header)
             && same(content.footer, next.footer) && same(content.body, next.body)
             && content.sample == next.sample && content.text == next.text
-            && content.lifted == next.lifted && content.cropTop == next.cropTop;
+            && content.lifted == next.lifted && content.vertical == next.vertical
+            && content.cropTop == next.cropTop;
     content = std::move(next);
     // Created on first use: a hidden child repaints the Layout preview once more when
     // it first appears, and each repaint is a visible e-ink update.
@@ -196,9 +197,12 @@ QRect AppearancePreview::textCard(int top) const
     const int available = qMax(0, height() - top);
     if (content.body.isNull() || available <= 0)
         return { 0, top, width(), available };
+    const int bottom = qMin(content.cropTop + available, content.body.height()) - 1;
+    // Vertical columns run top-to-bottom without horizontal line gaps between them.
+    if (content.vertical)
+        return { 0, top, width(), qMax(1, bottom + 1 - content.cropTop) };
     // End at the gap under the last whole line, so that no line is cut in half.
     const QRgb paper = content.body.pixel(0, content.cropTop);
-    const int bottom = qMin(content.cropTop + available, content.body.height()) - 1;
     int last = bottom;
     while (last > content.cropTop && !blankRow(content.body, last, paper))
         --last;
