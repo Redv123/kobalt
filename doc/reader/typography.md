@@ -244,6 +244,7 @@ New books start with the text style of the last book read.
   - Non-CJK text uses bundled bold faces where available. Noto Serif and Noto Serif Tamil also include italic and bold italic faces. CJK and math keep their regular faces. Automatic fallback applies these families for all reading-font choices.
 
 - Noto Serif CJK uses the book's language and inline `lang` attributes to select regional glyph forms. Text without a recognized CJK language uses Japanese forms. The bundled Regular collection includes Japanese, Korean, Simplified Chinese, Traditional Chinese and Hong Kong Chinese faces. Font coverage does not enable vertical layout.
+  - On a full vertical page, the columns sit in the middle of the space between the side margins, so the left and right margins match. A chapter's last page starts at the same right edge as the full pages around it and leaves its unused space on the left.
 
 - Chapter lists, chapter headers and single-line interface controls use the bundled Noto fallback fonts for characters missing from the interface font.
   - Kobalt shapes and draws this fallback text with its own font libraries. It loads fallback font bytes when text first needs them and shares the CJK collection between its regional faces.

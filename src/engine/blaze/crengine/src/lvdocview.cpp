@@ -2050,8 +2050,8 @@ void LVDocView::drawPageTo(LVDrawBuf * drawbuf, LVRendPageInfo & page,
 	// end of line with some fonts) to not be cut by this clipping.
 	if ( is_vert ) {
 		// Blaze: in vertical-rl, clip.right is the column anchor: line_x = clip.right - doc_y.
-		// vertPageRight() centers the text block so left and right gaps are equal.
-		clip.right = vertPageRight( *pageRect, height );
+		// vertPageRight() centres a full page between the side margins.
+		clip.right = vertPageRight( *pageRect, page );
 	} else {
 		clip.right = pageRect->left + pageRect->width();
 	}
@@ -2766,8 +2766,7 @@ bool LVDocView::windowToDocPoint(lvPoint & pt, bool pullInPageArea) {
 				// the original (non-adjusted) rect — no margin reconstruction needed.
 				int screen_x = pt.x;
 				int screen_y = pt.y;
-				int page_right = vertPageRight( m_pageRects[page_rect_idx],
-				                                m_pages[page]->height );
+				int page_right = vertPageRight( m_pageRects[page_rect_idx], *m_pages[page] );
 				int draw_x0 = m_pageRects[page_rect_idx].top + m_pageMargins.top + headerHeight;
 				// adv = offset into this page's column progression (the vertical
 				// analogue of pt.y in the horizontal branch).  On a partial page
@@ -2855,8 +2854,7 @@ bool LVDocView::docToWindowPoint(lvPoint & pt, bool isRectBottom, bool fitToPage
                     if (pt_is_vert) {
                         // Vertical-rl: reverse of windowToDocPoint vertical swap.
                         // vertPageRight() mirrors drawPageTo's clip.right (margin + centering).
-                        int page_right = vertPageRight( m_pageRects[index],
-                                                        m_pages[page + index]->height );
+                        int page_right = vertPageRight( m_pageRects[index], *m_pages[page + index] );
                         int page_left   = m_pageRects[index].left   + m_pageMargins.left;
                         int page_top    = m_pageRects[index].top    + m_pageMargins.top;
                         int page_bottom = m_pageRects[index].bottom - m_pageMargins.bottom;

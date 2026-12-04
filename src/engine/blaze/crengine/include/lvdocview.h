@@ -627,13 +627,11 @@ public:
     lvRect getPageMargins() const { return m_pageMargins; }
     /// Blaze: true if any rendered page uses vertical writing. Before layout, check the body style.
     bool isVerticalText() const;
-    /// In vertical-rl mode, returns the screen-X anchor for columns on a given page:
-    ///   page_right = pageRect.right - margin.right - centering_offset
-    /// where centering_offset = max(0, (page_width - page.height) / 2) distributes
-    /// the unused fraction of _page_width equally on both sides.
-    /// drawPageTo, docToWindowPoint, and windowToDocPoint all call this so the
-    /// formula lives in exactly one place.
-    int vertPageRight( const lvRect & pageRect, int page_content_height ) const;
+    /// Blaze: in vertical-rl mode, returns the screen-X anchor for the first column
+    /// of a page. Full pages are centred between the side margins; short pages use
+    /// the offset of a nearby full page. drawPageTo, docToWindowPoint and
+    /// windowToDocPoint all call this so the anchor lives in one place.
+    int vertPageRight( const lvRect & pageRect, const LVRendPageInfo & page ) const;
     /// Vertical-rl coordinate conversion for SCROLL view mode.
     /// In SCROLL mode for vertical-rl, _pos is the doc-y anchor at the viewport's
     /// right edge (the entry point for forward reading); doc-y advances correspond
