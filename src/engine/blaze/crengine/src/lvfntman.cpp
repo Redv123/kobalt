@@ -1797,6 +1797,12 @@ protected:
     };
     std::vector<std::unique_ptr<ShortRtlShape>> _shortRtlShapes;
     void shapeShortRtlRun(unsigned length);
+    // Blaze: a run that has no glyph in this face goes to the fallback font unshaped.
+    // See runIsMissing().
+    bool runIsMissing();
+    bool charIsMissing(hb_codepoint_t u, int depth = 0);
+    void shapeMissingRun();
+    signed char _hasVerticalForms = -1; // -1: not looked up yet
     LVArray<hb_feature_t> _hb_features;
     // Blaze: pair kerning from memory. See koblazeKernRun().
     struct KoblazeKern {
@@ -3448,8 +3454,11 @@ public:
 
             // Shape. koblaze: plain left-to-right horizontal runs can take
             // their pair kerning from memory.
+            // Blaze: a run with no glyph in this face goes to the fallback font unshaped.
             const unsigned runLength = hb_buffer_get_length(_hb_buffer);
-            if ( runLength == 1 )
+            if ( has_fallback_font && runIsMissing() )
+                shapeMissingRun();
+            else if ( runLength == 1 )
                 shapeSingleGlyph();
             else if ( runLength >= 2 && runLength <= ShortRtlShape::capacity
                       && hb_buffer_get_direction(_hb_buffer) == HB_DIRECTION_RTL )
@@ -4927,8 +4936,11 @@ public:
             }
 
             // Shape
+            // Blaze: see measureText().
             const unsigned runLength = hb_buffer_get_length(_hb_buffer);
-            if ( runLength == 1 )
+            if ( has_fallback_font && runIsMissing() )
+                shapeMissingRun();
+            else if ( runLength == 1 )
                 shapeSingleGlyph();
             else if ( runLength >= 2 && runLength <= ShortRtlShape::capacity
                       && hb_buffer_get_direction(_hb_buffer) == HB_DIRECTION_RTL )

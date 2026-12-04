@@ -184,6 +184,16 @@ Measurement and painting add the same codepoints with consecutive cluster number
 
 **Upstream:** not upstream.
 
+### A run that the font cannot show goes to the fallback font unshaped
+
+**Summary:** when a face has no glyph for any character of a run, the run is not shaped in that face; it gets missing glyphs, so the fallback font takes it as before.
+
+A reading font without CJK glyphs shaped every Japanese run with HarfBuzz only to get `.notdef` glyphs, and then the fallback chain shaped the run again. Blaze first checks each character with `hb_font_get_nominal_glyph()`. When none has a glyph, and HarfBuzz could not produce one through decomposition, the run gets glyph 0 with zero positions, as shaping would have given. The check is limited to cases where the result is known to be the same: letters, numbers, punctuation and symbols in Latin, Greek, Cyrillic, Han, Hiragana, Katakana, Bopomofo, Hangul and common scripts. It excludes characters that HarfBuzz maps or combines, such as U+2011, the fraction slash, halfwidth sound marks, Hangul jamo, regional indicators and emoji modifiers. Vertical runs are excluded when the face has vertical presentation forms, and right-to-left runs check mirrored characters too. On a Linux desktop, on one core, laying out a vertical Japanese book with a Latin reading font took about a quarter to a third less time. Pages and page images were unchanged. `KOBLAZE_MISSING_RUNS=0` turns the check off.
+
+**Code:** `runIsMissing` and `shapeMissingRun` in [fast_shaping.inc](extensions/fast_shaping.inc), called from measurement and drawing in [lvfntman.cpp](crengine/src/lvfntman.cpp), and the switch in [shaping_options.cpp](extensions/shaping_options.cpp).
+
+**Upstream:** present upstream.
+
 ### Shape a single character once
 
 **Summary:** each face keeps up to 32 results for runs that start with one character and produce one glyph.

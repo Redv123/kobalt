@@ -69,6 +69,21 @@ bool koblazeWordWidths();
 void koblazeSetWordPairs(bool enabled);
 bool koblazeWordPairs();
 
+/// Do not shape a run with a face that has no glyph for any of its
+/// characters, and that HarfBuzz cannot reach by decomposition, space
+/// fallback or a vertical or mirrored form. The run goes to the fallback
+/// font as if shaping had found only missing glyphs, as it would have. A
+/// book in a script that the reading font lacks then skips the fonts ahead
+/// of the one that has it. The layout is the same. On by default;
+/// KOBLAZE_MISSING_RUNS=0 in the environment turns it off until a host
+/// chooses.
+#define KOBLAZE_MISSING_RUNS 1
+void koblazeSetMissingRuns(bool enabled);
+bool koblazeMissingRuns();
+/// The number of runs that went to the fallback font unshaped, for tests.
+unsigned long koblazeMissingRunCount();
+void koblazeCountMissingRun();
+
 /// Do not run the bidirectional algorithm on a paragraph only because it
 /// holds U+FEFF (zero width no-break space). Stock CREngine counts that
 /// character as right-to-left, with the Arabic forms around it, so every
