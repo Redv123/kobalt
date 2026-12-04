@@ -726,9 +726,11 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
         return fail(OpeningFailureKind::Unsupported,
                     strings::key("error.the_publication_is_not_an_epub"));
     }
+    const qint64 fontsStart = phase.elapsed();
     if (!initializeFonts())
         return fail(OpeningFailureKind::HostUnavailable,
                     strings::key("error.the_reading_font_is_unavailable"));
+    openingTimes_["model_fonts_ms"] = double(phase.elapsed() - fontsStart);
     setUnpackedStorageLimit();
     if (source_ && source_ != source) {
         dropSideDocuments();
@@ -966,6 +968,7 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
     if (!extendSlice())
         throw KoblazeRenderCancelled();
 #endif
+    openingTimes_["model_slice_ms"] = double(phase.restart());
     spineItemCount_ = spineItems().size();
     windowFirst_ = firstSpineItem < 0 ? -1 : firstSpineItem;
     windowLast_ = firstSpineItem < 0 ? -1 : qMin(lastSpineItem, spineItemCount_ - 1);
@@ -973,6 +976,7 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
     // Later windows of the same book keep the one they have.
     if (windowFirst_ >= 0 && source_->pageEstimate.map.items() != spineItemCount_)
         restorePageEstimate(saved.value("page_estimate"));
+    openingTimes_["model_estimate_ms"] = double(phase.restart());
     engineSlowdownPause();
     windowLoadMs_ = firstSpineItem < 0 ? -1 : windowTimer.elapsed();
     if (!resourceError().isEmpty()) {
@@ -1017,6 +1021,16 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
     observeLayout();
     engine_->getCurPage();
     anchor_ = qstring(engine_->getBookmark().toString());
+    openingTimes_["model_observe_ms"] = double(phase.restart());
+
+    // Measured to the end of the opening, as the destructor of this guard.
+    struct RestoreTime
+    {
+        QJsonObject &times;
+        QElapsedTimer &phase;
+
+        ~RestoreTime() { times["model_restore_ms"] = double(phase.elapsed()); }
+    } restoreTime{ openingTimes_, phase };
     const auto bookmark = saved.value("position").toString();
     if (!bookmark.isEmpty() && result) {
         *result = restoreSavedPosition(bookmark);
