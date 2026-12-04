@@ -72,6 +72,130 @@ inline void LVFreeTypeFace::shapeShortRtlRun(unsigned length) {
     memcpy(entry->positions, hb_buffer_get_glyph_positions(_hb_buffer, NULL), count * sizeof(*entry->positions));
 }
 
+// True when HarfBuzz would map u to no glyph of this face: no cmap entry and no canonical
+// decomposition that the normalizer could use. This follows decompose() in
+// hb-ot-shape-normalize.cc: it needs the second part in the font, and the first part either
+// in the font or decomposable in turn.
+inline bool LVFreeTypeFace::charIsMissing(hb_codepoint_t u, int depth) {
+    hb_codepoint_t glyph;
+    if ( hb_font_get_nominal_glyph(_hb_font, u, &glyph) )
+        return false;
+    hb_codepoint_t a = 0, b = 0;
+    if ( !hb_unicode_decompose(hb_unicode_funcs_get_default(), u, &a, &b) )
+        return true;
+    if ( b && !hb_font_get_nominal_glyph(_hb_font, b, &glyph) )
+        return true;
+    if ( depth >= 8 )
+        return false;
+    return charIsMissing(a, depth + 1);
+}
+
+// Characters that HarfBuzz shapes to one glyph of their own, so that a missing one
+// gives exactly one .notdef in its own cluster. Marks, spaces, format controls and the
+// other characters below can merge into a cluster, be hidden or deleted, or borrow
+// another glyph of the font (space fallback, U+2011 from U+2010).
+static inline bool shapesAlone(hb_unicode_funcs_t *unicode, hb_codepoint_t u) {
+    switch ( hb_unicode_general_category(unicode, u) ) {
+    case HB_UNICODE_GENERAL_CATEGORY_UPPERCASE_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_LOWERCASE_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_TITLECASE_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_MODIFIER_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_OTHER_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_DECIMAL_NUMBER:
+    case HB_UNICODE_GENERAL_CATEGORY_LETTER_NUMBER:
+    case HB_UNICODE_GENERAL_CATEGORY_OTHER_NUMBER:
+    case HB_UNICODE_GENERAL_CATEGORY_CONNECT_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_DASH_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_OPEN_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_CLOSE_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_INITIAL_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_FINAL_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_OTHER_PUNCTUATION:
+    case HB_UNICODE_GENERAL_CATEGORY_MATH_SYMBOL:
+    case HB_UNICODE_GENERAL_CATEGORY_CURRENCY_SYMBOL:
+    case HB_UNICODE_GENERAL_CATEGORY_MODIFIER_SYMBOL:
+    case HB_UNICODE_GENERAL_CATEGORY_OTHER_SYMBOL:
+        break;
+    default:
+        return false;
+    }
+    return u != 0x2011 && u != 0x2044                    // no-break hyphen, fraction slash
+        && !(u >= 0xFF9E && u <= 0xFF9F)                 // halfwidth sound marks
+        && !(u >= 0x1100 && u <= 0x11FF)                 // conjoining jamo
+        && !(u >= 0xA960 && u <= 0xA97F) && !(u >= 0xD7B0 && u <= 0xD7FF)
+        && !(u >= 0x1F1E6 && u <= 0x1F1FF)               // regional indicators
+        && !(u >= 0x1F3FB && u <= 0x1F3FF);              // emoji modifiers
+}
+
+// The buffer holds the characters of a run, not yet shaped. True when shaping it with this
+// face would give one .notdef glyph per character. measureText() and DrawTextString() then
+// pass the whole run to the fallback font, so this face does not need to shape it. A run
+// stays shaped when any character could reach a glyph of this face, or when its script uses a
+// shaper that reorders, inserts or decomposes characters by its own rules.
+inline bool LVFreeTypeFace::runIsMissing() {
+    if ( !koblazeMissingRuns() )
+        return false;
+    switch ( hb_buffer_get_script(_hb_buffer) ) {
+    case HB_SCRIPT_INVALID:
+    case HB_SCRIPT_COMMON:
+    case HB_SCRIPT_LATIN:
+    case HB_SCRIPT_GREEK:
+    case HB_SCRIPT_CYRILLIC:
+    case HB_SCRIPT_HAN:
+    case HB_SCRIPT_HIRAGANA:
+    case HB_SCRIPT_KATAKANA:
+    case HB_SCRIPT_BOPOMOFO:
+    case HB_SCRIPT_HANGUL:
+        break;
+    default:
+        return false;
+    }
+    const hb_direction_t direction = hb_buffer_get_direction(_hb_buffer);
+    if ( HB_DIRECTION_IS_VERTICAL(direction) ) {
+        // Vertical runs take the vertical presentation form of a character when the face has
+        // it (vertical_char_for() in hb-unicode.hh). Faces with any such form stay shaped.
+        if ( _hasVerticalForms < 0 ) {
+            hb_codepoint_t glyph;
+            _hasVerticalForms = 0;
+            for ( hb_codepoint_t u = 0xFE10; u <= 0xFE4F && !_hasVerticalForms; u++ )
+                if ( (u <= 0xFE19 || u >= 0xFE30) && hb_font_get_nominal_glyph(_hb_font, u, &glyph) )
+                    _hasVerticalForms = 1;
+        }
+        if ( _hasVerticalForms )
+            return false;
+    }
+    hb_unicode_funcs_t *unicode = hb_unicode_funcs_get_default();
+    unsigned count = 0;
+    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(_hb_buffer, &count);
+    for ( unsigned i = 0; i < count; i++ ) {
+        const hb_codepoint_t u = info[i].codepoint;
+        if ( !shapesAlone(unicode, u) || !charIsMissing(u) )
+            return false;
+        // Right-to-left runs take the mirrored character when the face has it.
+        if ( direction == HB_DIRECTION_RTL ) {
+            const hb_codepoint_t mirrored = hb_unicode_mirroring(unicode, u);
+            if ( mirrored != u && !charIsMissing(mirrored) )
+                return false;
+        }
+    }
+    return count > 0;
+}
+
+// What hb_shape() gives for a run that runIsMissing() accepted: one .notdef per character,
+// in visual order, with the cluster of its character. Advances stay zero: the callers replace
+// every width with the fallback font's.
+inline void LVFreeTypeFace::shapeMissingRun() {
+    koblazeCountMissingRun();
+    unsigned count = 0;
+    hb_glyph_info_t *info = hb_buffer_get_glyph_infos(_hb_buffer, &count);
+    hb_buffer_set_content_type(_hb_buffer, HB_BUFFER_CONTENT_TYPE_GLYPHS);
+    for ( unsigned i = 0; i < count; i++ )
+        info[i].codepoint = 0;
+    if ( HB_DIRECTION_IS_BACKWARD(hb_buffer_get_direction(_hb_buffer)) )
+        hb_buffer_reverse(_hb_buffer);
+    hb_buffer_get_glyph_positions(_hb_buffer, NULL); // allocates zeroed positions
+}
+
 inline void LVFreeTypeFace::koblazeClearKerning() {
     _koblaze_kern.clear();
     _koblaze_kern_systems.clear();

@@ -4,8 +4,10 @@
 #include "engine/blaze/extensions/word_cache.h"
 #include "reader_inputs.h"
 #include "engine/blaze/adapter/engine_document.h"
+#include "engine/font_defaults.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
+#include <cstdio>
 #include <koblaze.h>
 #include <lvfntman.h>
 #include <lvdrawbuf.h>
@@ -249,6 +251,155 @@ void checkReentrantFallback()
     ShutdownFontManager();
 }
 
+// A run with no glyph in the reading face goes to the fallback font unshaped. Widths, flags,
+// advance and pixels must be those of full shaping, including the cases where HarfBuzz could
+// still reach a glyph of the face: decomposition, space fallback, vertical and mirrored forms.
+void checkMissingRuns()
+{
+    require(InitFontManager(lString8()), "Cannot initialize missing run fonts");
+    for (const char *file :
+         { "InstrumentSerif-Regular.ttf", "NotoSerif-Regular.ttf", "NotoNaskhArabic-Regular.ttf",
+           "NotoSerifHebrew-Regular.ttf", "NotoSerifArmenian-Regular.ttf",
+           "NotoSerifGeorgian-Regular.ttf", "NotoSerifDevanagari-Regular.ttf",
+           "NotoSerifBengali-Regular.ttf", "NotoSerifTamil-Regular.ttf",
+           "NotoSerifThai-Regular.ttf", "NotoSansMath-Regular.ttf", "NotoSerifCJK-Regular.ttc" })
+        require(fontMan->RegisterFont(lString8(KOBALT_FONT_DIRECTORY "/") << file),
+                "Cannot register a missing run font");
+    fontMan->SetKerningMode(KERNING_MODE_HARFBUZZ);
+    require(fontMan->SetFallbackFontFaces(lString8(kobalt::fallbackFontFaces)),
+            "Cannot set the fallback chain");
+    const lString32 runs[] = {
+        U"吾輩は猫である。名前はまだ無い。",
+        U"豈更車", // compatibility ideographs decompose
+        U"がか\u3099ガ", // precomposed and combining sound marks
+        U"ｶﾞｷﾟ", // halfwidth sound marks extend the cluster
+        U"한국\u1100\u1161", // syllables and conjoining jamo
+        U"漢\u3000字\u00A0字", // spaces have a space fallback
+        U"葛\U000E0100城\u200B字", // variation selector and zero width space
+        U"\U0001F468\u200D\U0001F469\U0001F1EF\U0001F1F5\U0001F44D\U0001F3FD",
+        U"——……「」（）、。！？", // vertical forms
+        U"→∀∑≤½⁄⅓", // math fallback and fraction slash
+        U"Ⅷ①㈱\uE000\u2011", // private use and no-break hyphen
+        U"漢字Abc漢字", // mixed with glyphs of the face
+    };
+
+    struct Style
+    {
+        int weight;
+        bool italic;
+        int spacing;
+        lUInt32 hints;
+        const char *language;
+    };
+
+    const lUInt32 known = LFNT_HINT_DIRECTION_KNOWN;
+    const lUInt32 vertical = LFNT_HINT_IS_VERTICAL | known | LFNT_HINT_DIRECTION_IS_TTB;
+    const Style styles[] = {
+        { 400, false, 0, 0, nullptr },
+        { 400, false, 0, known | LFNT_HINT_BEGINS_PARAGRAPH | LFNT_HINT_ENDS_PARAGRAPH, "ja" },
+        { 400, false, 0, known | LFNT_HINT_DIRECTION_IS_RTL, nullptr },
+        { 400, false, 0, vertical, "ja" },
+        { 700, false, 3, known | LFNT_DRAW_UNDERLINE, "zh-Hant" },
+        { 400, true, 0, vertical | LFNT_DRAW_LINE_THROUGH, nullptr },
+    };
+    const auto render = [&](const LVFontRef &font, const lString32 &text, const Style &style,
+                            int maxWidth) {
+        TextLangCfg *language =
+                style.language ? TextLangMan::getTextLangCfg(lString32(style.language)) : nullptr;
+        const int length = text.length();
+        QVector<lUInt16> widths(length + 1);
+        QVector<lUInt8> flags(length + 1);
+        const int measured = font->measureText(text.c_str(), length, widths.data(), flags.data(),
+                                               maxWidth, U'?', language, style.spacing, false,
+                                               style.hints & ~LFNT_DRAW_DECORATION_MASK);
+        // Widths past the measured characters are not part of the result.
+        QByteArray result = QByteArray::number(measured);
+        result.append(reinterpret_cast<const char *>(widths.constData()),
+                      measured * int(sizeof(lUInt16)));
+        result.append(reinterpret_cast<const char *>(flags.constData()), length);
+        LVColorDrawBuf buf(640, 640, 32);
+        buf.Clear(0xffffff);
+        buf.SetTextColor(0);
+        const int advance = font->DrawTextString(&buf, 8, 8, text.c_str(), length, U'?', nullptr,
+                                                 true, language, style.hints, style.spacing,
+                                                 measured ? widths[measured - 1] : 0, 0);
+        result.append(QByteArray::number(advance));
+        for (int y = 0; y < buf.GetHeight(); ++y)
+            result.append(reinterpret_cast<const char *>(buf.GetScanLine(y)), buf.GetRowSize());
+        return result;
+    };
+    const auto before = koblazeMissingRunCount();
+    for (const auto &style : styles) {
+        LVFontStyleContext context{ nullptr, 0, false };
+        auto font =
+                fontMan->GetFont(30, style.weight, style.italic, css_ff_serif,
+                                 lString8("Instrument Serif"), 0, -1, false, nullptr, -1, &context);
+        require(!font.isNull() && font->getTypeFace() == lString8("Instrument Serif"),
+                "Cannot load the missing run reading face");
+        for (const auto &text : runs) {
+            for (int maxWidth : { 0x7FFF, 100 }) {
+                koblazeSetMissingRuns(false);
+                const auto expected = render(font, text, style, maxWidth);
+                koblazeSetMissingRuns(true);
+                const auto actual = render(font, text, style, maxWidth);
+                if (actual != expected) {
+                    std::fprintf(stderr, "Missing run differs: %s, hints %x, weight %d\n",
+                                 UnicodeToUtf8(text).c_str(), style.hints, style.weight);
+                    require(false, "A run passed to the fallback font changed the result");
+                }
+            }
+        }
+    }
+    require(koblazeMissingRunCount() > before, "No run went to the fallback font unshaped");
+    ShutdownFontManager();
+}
+
+// Whole documents in Japanese, horizontal and vertical, with a reading face that has no
+// Japanese: pages and pixels must be the same with and without the shortcut.
+void checkMissingRunDocuments()
+{
+    QByteArray text;
+    for (int i = 0; i < 40; ++i)
+        text += u8"<p>吾輩は猫である。名前はまだ無い。「どこで生れたかとんと見当がつかぬ」"
+                u8"<ruby>何<rt>なに</rt></ruby>でも薄暗いじめじめした所で、ニャーニャー泣いて"
+                u8"いた事だけは記憶している。Version 2.0 — ½ — 🇯🇵 — 葛\U000E0100城。</p>";
+    for (const auto *mode : { "horizontal-tb", "vertical-rl" }) {
+        const auto chapter = "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>body{"
+                             "writing-mode:"
+                + QByteArray(mode) + "}</style></head><body>" + text + "</body></html>";
+        kobalt::test::EpubPackage package("Missing runs", "ja");
+        package.version = "3.0";
+        package.spine = { "c.xhtml" };
+        package.spineAttributes = "page-progression-direction='rtl'";
+        const auto data = kobalt::test::epub({ { "c.xhtml", chapter } }, package);
+        const auto open = [&](EngineDocument &model) {
+            QString error;
+            require(model.openResources(kobalt::test::memoryResources(data),
+                                        kobalt::test::resourceSizes(data), viewport,
+                                        { { "font_face", "Instrument Serif" } }, &error),
+                    qPrintable(error));
+        };
+        koblazeSetMissingRuns(false);
+        EngineDocument reference(kobalt::test::readerFonts());
+        open(reference);
+        QVector<QImage> expected;
+        for (int page = 0; page < reference.pages(); ++page)
+            expected.append(reference.image(page));
+        koblazeSetMissingRuns(true);
+        const auto before = koblazeMissingRunCount();
+        EngineDocument model(kobalt::test::readerFonts());
+        open(model);
+        require(model.pages() == reference.pages() && model.pages() > 1,
+                "Missing runs changed the page count");
+        for (int page = 0; page < model.pages(); ++page) {
+            require(model.pageStart(page) == reference.pageStart(page),
+                    "Missing runs changed page boundaries");
+            require(model.image(page) == expected[page], "Missing runs changed page pixels");
+        }
+        require(koblazeMissingRunCount() > before, "The document shaped every missing run");
+    }
+}
+
 void checkWordCache()
 {
     blaze::WordCache cache;
@@ -405,6 +556,8 @@ int main(int argc, char **argv)
     checkShortRtlRuns();
     checkFallbackChainChange();
     checkReentrantFallback();
+    checkMissingRuns();
+    checkMissingRunDocuments();
     checkWordCache();
     checkExtendedLatin();
     checkLongRuns();

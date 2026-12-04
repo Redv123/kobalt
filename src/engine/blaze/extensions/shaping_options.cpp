@@ -2,6 +2,7 @@
 #include "crsetup.h"
 #include "koblaze.h"
 #include <stdlib.h>
+#include <atomic>
 
 #if USE_FREETYPE == 1
 static int koblaze_pair_kerning = -1;
@@ -65,6 +66,35 @@ bool koblazeWordPairs()
         koblaze_word_pairs = value && value[0] == '1' ? 1 : 0;
     }
     return koblaze_word_pairs == 1;
+}
+
+static int koblaze_missing_runs = -1;
+
+void koblazeSetMissingRuns(bool enabled)
+{
+    koblaze_missing_runs = enabled ? 1 : 0;
+}
+
+bool koblazeMissingRuns()
+{
+    // Until a host chooses, KOBLAZE_MISSING_RUNS=0 in the environment turns it off.
+    if ( koblaze_missing_runs < 0 ) {
+        const char * value = getenv("KOBLAZE_MISSING_RUNS");
+        koblaze_missing_runs = value && value[0] == '0' ? 0 : 1;
+    }
+    return koblaze_missing_runs == 1;
+}
+
+static std::atomic<unsigned long> koblaze_missing_run_count{ 0 };
+
+unsigned long koblazeMissingRunCount()
+{
+    return koblaze_missing_run_count.load(std::memory_order_relaxed);
+}
+
+void koblazeCountMissingRun()
+{
+    koblaze_missing_run_count.fetch_add(1, std::memory_order_relaxed);
 }
 #endif
 
