@@ -194,36 +194,6 @@ void dismissedContent()
     preview.clear();
     require(image.isDetached(), "Dismissed appearance preview retained its image");
 
-    {
-        QImage verticalPage(400, 800, QImage::Format_RGB32);
-        verticalPage.fill(Qt::white);
-        QPainter verticalPainter(&verticalPage);
-        verticalPainter.fillRect(QRect(320, 40, 24, 720), Qt::black);
-        verticalPainter.fillRect(QRect(260, 40, 24, 720), Qt::black);
-        verticalPainter.end();
-
-        reader::AppearancePreview::Content content;
-        content.page = verticalPage.size();
-        content.bodyHeight = verticalPage.height();
-        content.body = verticalPage;
-        content.text = true;
-        content.vertical = true;
-        content.cropTop = 24;
-        preview.resize(400, 400);
-        preview.setContent(content);
-        preview.show();
-        const QImage rendered = preview.grab().toImage();
-        int inkRows = 0;
-        for (int y = rendered.height() / 2; y < rendered.height() - 10; ++y) {
-            if (qGray(rendered.pixel(330, y)) < 128)
-                ++inkRows;
-        }
-        require(inkRows > rendered.height() / 4,
-                "Vertical text preview collapsed instead of showing vertical columns");
-        preview.hide();
-        preview.clear();
-    }
-
     reader::SettingsPanel settings(&host, {});
     settings.show();
     settings.settingsTabButtons[int(reader::SettingsPage::Styling)]->click();
@@ -355,6 +325,50 @@ QRect visibleInk(const QImage &image)
 
 // A right-aligned page count sits against its slot's clip, as in the header.
 // Its measured width must hold everything drawHalfSpaced paints.
+// Shows vertical columns in the Text preview and ends them in a gap between characters.
+void checkVerticalTextPreview()
+{
+    using namespace kobalt;
+    QWidget host;
+    host.resize(1072, 1448);
+    host.show();
+    // Two columns of 24-pixel characters with 8-pixel gaps between them.
+    QImage page(400, 800, QImage::Format_RGB32);
+    page.fill(Qt::white);
+    QPainter painter(&page);
+    for (int y = 40; y + 24 <= 760; y += 32) {
+        painter.fillRect(QRect(320, y, 24, 24), Qt::black);
+        painter.fillRect(QRect(260, y, 24, 24), Qt::black);
+    }
+    painter.end();
+
+    reader::AppearancePreview preview(&host);
+    reader::AppearancePreview::Content content;
+    content.page = page.size();
+    content.bodyHeight = page.height();
+    content.body = page;
+    content.text = true;
+    content.vertical = true;
+    content.cropTop = 24;
+    preview.resize(400, 400);
+    preview.setContent(content);
+    preview.show();
+    const QImage rendered = preview.grab().toImage();
+    const auto inked = [&rendered](int y) { return qGray(rendered.pixel(330, y)) < 128; };
+    int inkRows = 0;
+    for (int y = rendered.height() / 2; y < rendered.height(); ++y)
+        inkRows += inked(y);
+    require(inkRows > rendered.height() / 5,
+            "Vertical text preview collapsed instead of showing vertical columns");
+    int last = rendered.height() - 1;
+    while (last > 0 && !inked(last))
+        --last;
+    int first = last;
+    while (first > 0 && inked(first - 1))
+        --first;
+    require(last + 1 - first == 24, "Vertical text preview cut its last character in half");
+}
+
 void checkHalfSpacedFits()
 {
     using namespace kobalt::ui;
@@ -754,6 +768,7 @@ int main(int argc, char **argv)
     require(kobalt::ui::initializeInterfaceFonts(kobalt::test::readerAssets()),
             "Cannot restore the component fonts");
     dismissedContent();
+    checkVerticalTextPreview();
     checkSearchExcerptFit(true);
     checkWrappedLineTint();
     checkHalfSpacedFits();

@@ -10609,16 +10609,12 @@ int renderBlockElement(LVRendPageContext & context, ldomNode * enode, int x, int
         // CSS writing-mode is INHERITED, but ldomNode::getStyle() on the root
         // returns the root's own (default-horizontal) style, not body's.
         // So we walk a few levels down looking for the first element with
-        // a vertical writing-mode, and use it for the page-splitter setup.
+        // a vertical writing-mode, and use it as the flow's starting mode.
         int writing_mode = enode->getStyle()->writing_mode;
         // crengine stores the CSS specified value, not the cascaded value:
         // for elements that inherit writing-mode (the common case for the
         // document root and body), this returns css_wm_inherit (=0) even
-        // when the document is rendered vertically.  As a result the page
-        // splitter never received the vertical page_width and produced
-        // pages of size m_dy (screen height) instead of m_dx (screen width),
-        // making content past column ~(m_dx-margin) invisible on every page
-        // and leaving a "missing content between pages" gap.
+        // when the document is rendered vertically.
         // Workaround: when the root's writing_mode is not vertical, walk
         // descendants looking for any element whose stored writing_mode
         // resolved to vertical_rl/lr (cascade does resolve `inherit` for
@@ -10657,9 +10653,11 @@ int renderBlockElement(LVRendPageContext & context, ldomNode * enode, int x, int
                 }
             }
         }
-        // Blaze: always pass the document page width to FlowState so that
-        // switchWritingMode() can register the vertical page-split stride even
-        // when the shallow root scan did not reach a later vertical-rl fragment.
+        // Blaze: always pass the document page width to FlowState. The scan
+        // above is shallow and can miss a later vertical fragment, and
+        // switchWritingMode() still needs the width for the vertical page-split
+        // stride there: without it, pages would split at the screen height
+        // instead of the screen width and lose the text past it.
         int page_width = enode->getDocument() ? enode->getDocument()->getPageWidth() : 0;
         // Create a flow state (aka "block formatting context") for the rendering
         // of this block and all its children.

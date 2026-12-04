@@ -198,12 +198,19 @@ QRect AppearancePreview::textCard(int top) const
     if (content.body.isNull() || available <= 0)
         return { 0, top, width(), available };
     const int bottom = qMin(content.cropTop + available, content.body.height()) - 1;
-    // Vertical columns run top-to-bottom without horizontal line gaps between them.
-    if (content.vertical)
-        return { 0, top, width(), qMax(1, bottom + 1 - content.cropTop) };
-    // End at the gap under the last whole line, so that no line is cut in half.
     const QRgb paper = content.body.pixel(0, content.cropTop);
     int last = bottom;
+    if (content.vertical) {
+        // Vertical columns have no line gaps. End at a gap between characters near the
+        // bottom, so that no character is cut in half, or at the bottom when there is none.
+        const int lowest = qMax(content.cropTop, bottom - available / 4);
+        while (last > lowest && !blankRow(content.body, last, paper))
+            --last;
+        if (!blankRow(content.body, last, paper))
+            last = bottom;
+        return { 0, top, width(), qMax(1, last + 1 - content.cropTop) };
+    }
+    // End at the gap under the last whole line, so that no line is cut in half.
     while (last > content.cropTop && !blankRow(content.body, last, paper))
         --last;
     // Very large text can have a first line taller than the available space.
