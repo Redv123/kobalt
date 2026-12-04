@@ -14,6 +14,7 @@
 *******************************************************/
 
 #include <algorithm>
+#include <atomic>
 #include "crsetup.h"
 #include "../../extensions/css_ancestors.h"
 
@@ -8753,6 +8754,74 @@ LVStyleSheet::LVStyleSheet( LVStyleSheet & sheet )
     sheet.copySelectorsTo(_selectors);
     rebuildClassIndex();
     _selector_count = sheet._selector_count;
+    changed();
+}
+
+void LVStyleSheet::changed()
+{
+    // Sheets of documents styled on other threads share the numbers.
+    static std::atomic<lUInt64> last { 0 };
+    _generation = ++last;
+}
+
+bool LVStyleSheet::pop()
+{
+    if (_stack.empty())
+        return false;
+    auto & saved = _stack.back();
+    const lUInt64 generation = _generation;
+    const int selectorCount = _selector_count;
+    _selector_count = saved.selectorCount;
+    _generation = saved.generation;
+    if (saved.selectors) {
+        _selectors.swap(*saved.selectors);
+        auto working = std::move(_classIndex);
+        if (!saved.index && working) {
+            // Indexing was enabled inside this scope.
+            _classIndex = std::make_unique<LVCssClassIndex>();
+            rebuildClassIndex();
+        } else {
+            _classIndex = std::move(saved.index);
+        }
+        if (!saved.key.empty()) {
+            _memo.key = std::move(saved.key);
+            _memo.baseGeneration = saved.generation;
+            _memo.generation = generation;
+            _memo.selectorCount = selectorCount;
+            _memo.selectors = std::move(saved.selectors);
+            _memo.index = std::move(working);
+            _memo.fontFaces = std::move(saved.fontFaces);
+        }
+    }
+    _stack.pop_back();
+    return true;
+}
+
+void LVStyleSheet::rememberScope( const lString32 & key, const LVArray<LVFontFaceDecl> & fontFaces )
+{
+    if (_stack.empty())
+        return;
+    _stack.back().key = key;
+    _stack.back().fontFaces = fontFaces;
+}
+
+const LVArray<LVStyleSheet::LVFontFaceDecl> * LVStyleSheet::reuseScope( const lString32 & key )
+{
+    if (!_memo.selectors || _memo.baseGeneration != _generation || bool(_memo.index) != bool(_classIndex)
+            || _memo.key != key)
+        return NULL;
+    push();
+    auto & saved = _stack.back();
+    saved.selectors = std::move(_memo.selectors);
+    _selectors.swap(*saved.selectors);
+    saved.index = std::move(_classIndex);
+    _classIndex = std::move(_memo.index);
+    _selector_count = _memo.selectorCount;
+    _generation = _memo.generation;
+    saved.key = std::move(_memo.key);
+    saved.fontFaces = std::move(_memo.fontFaces);
+    _memo = ScopeMemo();
+    return &saved.fontFaces;
 }
 
 bool LVCssSelector::quickAncestorCheck( LVCssAncestors & ancestors ) const
@@ -8975,6 +9044,8 @@ bool LVStyleSheet::parseAndAdvance( const char * &str, bool useragent_sheet, lSt
     }
     // Blaze: copy the selectors before the first change, see detachScope().
     detachScope();
+    // Blaze: even a rule that fails to parse moves the selector count.
+    changed();
     LVCssSelector * selector = NULL;
     LVCssSelector * prev_selector;
     for (;*str;)
@@ -9168,6 +9239,7 @@ void LVStyleSheet::merge(const LVStyleSheet &other) {
     }
     rebuildClassIndex();
     _selector_count += other._selector_count;
+    changed();
     // Propagate @font-face declarations so they are preserved in cache entries
     // up the @import chain and can be replayed for subsequent DocFragments --
     // but only into a destination that actually tracks them (see
