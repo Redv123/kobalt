@@ -14,20 +14,64 @@
 #include "fb2def.h"
 
 /// Returns the screen-X anchor for the right edge of a vertical-rl page.
-/// In vertical-rl mode, columns are anchored at page_right: the first column
-/// sits at the right margin and subsequent columns progress leftward.  Any
-/// unused column space on a partial page (e.g. a chapter's final page with
-/// only a few short columns) MUST accumulate on the LEFT — this is the
-/// vertical-rl analogue of horizontal text leaving blank space at the bottom
-/// of a short last page.  We do NOT centre the content: an earlier version
-/// shifted the anchor inward by half the unused width, which made a chapter's
-/// last few columns float in the middle of the page instead of starting at
-/// the right.  All three callers (drawPageTo, docToWindowPoint,
-/// windowToDocPoint) use this function so the anchor stays consistent between
-/// rendering and coordinate conversion.
-int LVDocView::vertPageRight( const lvRect & pageRect, int page_content_height ) const {
-    (void)page_content_height; // no centering: always anchor at the right edge
-    return pageRect.right - m_pageMargins.right;
+/// The first column sits at this anchor and later columns progress leftward.
+///
+/// The page width is rarely a whole number of columns, so a full page leaves
+/// up to one column of unused width. Anchoring every page at the right margin
+/// put all of it on the left, which made the left margin visibly wider than
+/// the right one. A full page (one that ended because its next column did not
+/// fit) is therefore centred: half of its unused width goes to each side.
+///
+/// A short page, such as a chapter's last page, must not be centred on its
+/// own content: its few columns would float in the middle of the page instead
+/// of starting at the right. It uses the offset of the nearest full vertical
+/// page in the same flow instead, so its first column lines up with the pages
+/// around it, and keeps its unused space on the left.
+///
+/// drawPageTo, docToWindowPoint and windowToDocPoint all call this function,
+/// so the anchor stays consistent between rendering and coordinate conversion.
+int LVDocView::vertPageRight( const lvRect & pageRect, const LVRendPageInfo & page ) const {
+    const int right = pageRect.right - m_pageMargins.right;
+    const int available = pageRect.width() - m_pageMargins.left - m_pageMargins.right;
+    const int unused = available - page.height;
+    if ( available <= 0 || unused <= 0 )
+        return right;
+    // A page with more unused width than this is not treated as full, so that
+    // a page shortened by widow and orphan protection does not float either.
+    const int limit = available / 4;
+    const int count = m_pages.length();
+    const int index = page.index >= 0 && page.index < count && m_pages[page.index] == &page
+            ? page.index : -1;
+    // A page is full when the text continues on the next page of its flow:
+    // not at a forced break (a chapter end) and not at the end of the flow.
+    auto fullPageGap = [&]( const LVRendPageInfo & candidate, int position ) {
+        if ( candidate.flags & (RN_PAGE_ENDS_AT_FORCED_BREAK | RN_PAGE_TYPE_COVER) )
+            return -1;
+        if ( m_pages.hasMixedWritingModes() && !css_wm_is_vertical(candidate.writing_mode) )
+            return -1;
+        if ( position >= 0 && (position + 1 >= count || m_pages[position + 1]->flow != candidate.flow) )
+            return -1;
+        const int gap = available - candidate.height;
+        return gap >= 0 && gap <= limit ? gap : -1;
+    };
+    int gap = fullPageGap( page, index );
+    if ( gap < 0 && index >= 0 ) {
+        // Look a few pages back first: a short page usually ends a chapter.
+        constexpr int search = 8;
+        for ( int distance = 1; gap < 0 && distance <= search; ++distance ) {
+            for ( int other : { index - distance, index + distance } ) {
+                if ( other < 0 || other >= count || m_pages[other]->flow != page.flow )
+                    continue;
+                gap = fullPageGap( *m_pages[other], other );
+                if ( gap >= 0 )
+                    break;
+            }
+        }
+    }
+    if ( gap < 0 )
+        return right;
+    // Never move a page's own content past the left margin.
+    return right - ( gap < unused ? gap : unused ) / 2;
 }
 
 /// Returns true if the document is laid out vertically (vertical-rl/-lr).

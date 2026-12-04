@@ -269,7 +269,7 @@ public:
     void setHasNonLinearFlows( bool hasnonlinearflows ) { has_nonlinear_flows = hasnonlinearflows; }
     bool hasNonLinearFlows() { return has_nonlinear_flows; }
     void setHasMixedWritingModes( bool v ) { has_mixed_writing_modes = v; }
-    bool hasMixedWritingModes() { return has_mixed_writing_modes; }
+    bool hasMixedWritingModes() const { return has_mixed_writing_modes; }
     bool serialize( SerialBuf & buf );
     bool deserialize( SerialBuf & buf );
     void replacePages( int old_y, int old_h, LVRendPageList * pages, int next_pages_shift_y );

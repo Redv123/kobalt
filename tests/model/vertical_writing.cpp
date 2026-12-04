@@ -318,7 +318,9 @@ int main(int argc, char **argv)
                     + selector
                     + "{margin:0;writing-mode:vertical-rl;font-family:Noto Serif CJK JP}"
                       "p{margin:0;text-indent:0}</style></head><body>"
-                    + longParagraph + "</body></html>";
+                    + longParagraph
+                    // A short final page, which must keep the full pages' right edge.
+                    + "<p style='page-break-before:always'>短い終わり。</p></body></html>";
         };
         QByteArray frontmatter =
                 "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>"
@@ -362,6 +364,30 @@ int main(int argc, char **argv)
                         wideInk.left(), wideInk.right(), wideInk.width());
             require(wideMarginPages > narrowMarginPages, label);
             require(wideInk.left() >= 116 && wideInk.right() <= 600 - 116, label);
+            // A full page splits its unused width between both sides, and the short
+            // last page starts at the same right edge instead of floating inward.
+            const auto sidesEqual = [](const QRect &ink) {
+                return qAbs(ink.left() - (600 - 1 - ink.right())) <= 4;
+            };
+            require(sidesEqual(narrowInk) && sidesEqual(wideInk),
+                    "Vertical page margins differ between the left and right sides");
+            // The chapter's last page holds one short paragraph.
+            int shortPage = -1;
+            QRect shortInk;
+            for (int page = wideFirst + 1; page < wideMarginPages; ++page) {
+                const auto image = doc.image(page);
+                const auto bounds = ink(image);
+                if (pageVertical(image) && !bounds.isEmpty()
+                    && (shortPage < 0 || bounds.width() < shortInk.width())) {
+                    shortPage = page;
+                    shortInk = bounds;
+                }
+            }
+            std::printf("%s short vertical page %d ink=%d..%d\n", label, shortPage, shortInk.left(),
+                        shortInk.right());
+            require(shortPage > wideFirst && shortInk.width() < wideInk.width() / 2
+                            && qAbs(shortInk.right() - wideInk.right()) <= 2,
+                    "A short vertical page did not start at the full page's right edge");
         };
         const auto book = [](const char *title, const kobalt::test::BookFiles &files,
                              const QStringList &spine) {
