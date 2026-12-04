@@ -30,6 +30,18 @@ The sections come in this order. In each section, the entries that we expect to 
 
 ## Speedups
 
+### Embedded font rules are found through an index
+
+**Summary:** the list of `@font-face` rules finds an entry by URL and DocFragment through a hash index instead of comparing every URL.
+
+The document lists each `@font-face` rule once for each DocFragment that declares it. Before it adds a rule, `registerFontFace()` looks for it with `findByUrlAndDocFragment()`, which compared the URL of every entry in the list. The time therefore grows with the square of files times rules. A Japanese EPUB with 1,420 XHTML files, each importing a stylesheet with 19 `@font-face` rules for gaiji, lists about 27,000 entries. On a Linux desktop, on one core, the lookups took about 60% of opening the book: with a reading font set, opening took 28.7 s before the change and 9.6 s after it. The pages and page images were unchanged.
+
+The index keeps the position of each entry by a hash of its URL and its DocFragment. It follows appends; `clear()` and `erase()` drop it, and the next lookup rebuilds it. A lookup still returns the first matching entry.
+
+**Code:** `LVEmbeddedFontList` in [lvfntman.h](crengine/include/lvfntman.h) and `findByUrlAndDocFragment` in [lvfntman.cpp](crengine/src/lvfntman.cpp).
+
+**Upstream:** present upstream.
+
 ### Large JPEG images decode at a smaller size
 
 **Summary:** a JPEG that is drawn smaller than its size is decoded at a reduced scale, and its rows are scaled as they arrive.

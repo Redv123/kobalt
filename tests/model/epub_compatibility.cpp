@@ -1464,6 +1464,58 @@ void checkCodecs()
 } // namespace
 
 namespace {
+// A book lists each @font-face rule once per DocFragment. The list finds an entry through its
+// index after appends, a duplicate, erase, clear and a cache round trip.
+void checkEmbeddedFontIndex()
+{
+    LVEmbeddedFontList fonts;
+    const int fragments = 300;
+    const auto url = [](int font) { return lString32("../gaiji/u30") + lString32::itoa(font); };
+    for (int fragment = 0; fragment < fragments; ++fragment)
+        for (int font = 0; font < 3; ++font)
+            fonts.add(url(font), lString8("face"), 400, css_fwd_normal, false, false, fragment);
+    const auto found = [&fonts, &url](int font, int fragment) {
+        const auto *def = fonts.findByUrlAndDocFragment(url(font), fragment);
+        return def && def->getUrl() == url(font) && def->getDocFragmentIdx() == fragment;
+    };
+    require(fonts.length() == fragments * 3, "A repeated @font-face rule was not listed per file");
+    for (int fragment = 0; fragment < fragments; ++fragment)
+        for (int font = 0; font < 3; ++font)
+            require(found(font, fragment), "A listed font was not found");
+    require(!fonts.findByUrlAndDocFragment(url(3), 0) && !fonts.findByUrlAndDocFragment(url(0), -1),
+            "An unlisted font was found");
+    require(!fonts.add(url(0), lString8("face"), 400, css_fwd_normal, false, false, 7)
+                    && fonts.length() == fragments * 3,
+            "A repeated rule in the same file was listed twice");
+    require(fonts.add(url(0), lString8("other"), 700, css_fwd_normal, false, false, 7)
+                    && fonts.findByUrlAndDocFragment(url(0), 7)->getWeight() == 700,
+            "A changed rule did not update its entry");
+    auto *first = fonts.findByUrlAndDocFragment(url(1), 5);
+    fonts.add(
+            new LVEmbeddedFontDef(url(1), lString8("later"), 400, css_fwd_normal, false, false, 5));
+    require(fonts.findByUrlAndDocFragment(url(1), 5) == first, "A duplicate hid the first entry");
+    fonts.erase(0, 3);
+    for (int font = 0; font < 3; ++font)
+        fonts.add(new LVEmbeddedFontDef(url(font), lString8("face"), 400, css_fwd_normal, false,
+                                        false, fragments));
+    require(found(1, fragments) && !fonts.findByUrlAndDocFragment(url(0), 0) && found(2, 1)
+                    && found(0, fragments - 1),
+            "Erasing entries left a stale index");
+
+    SerialBuf buf(1024);
+    require(fonts.serialize(buf), "The font list was not saved");
+    buf.setPos(0);
+    LVEmbeddedFontList restored;
+    restored.add(url(9), lString8("face"), 400, css_fwd_normal, false, false, 0);
+    restored.clear();
+    require(!restored.findByUrlAndDocFragment(url(9), 0), "Clearing the list left a stale index");
+    require(restored.deserialize(buf) && restored.length() == fonts.length(),
+            "The font list was not restored");
+    require(restored.findByUrlAndDocFragment(url(2), 200)
+                    && restored.findByUrlAndDocFragment(url(0), 7)->getWeight() == 700,
+            "A restored font was not found");
+}
+
 // Entity declarations that Qt 5.2 could expand without a limit are refused.
 bool entitiesRefused(const QByteArray &doctype)
 {
@@ -1483,6 +1535,7 @@ int main(int argc, char **argv)
         return 0;
     }
     checkNarrativeBoundaries();
+    checkEmbeddedFontIndex();
     require(!entitiesRefused(
                     "<!DOCTYPE html [<!ENTITY nbsp \"&#160;\"><!ENTITY mdash \"&#x2014;\">]>"),
             "Short character entities are refused");
