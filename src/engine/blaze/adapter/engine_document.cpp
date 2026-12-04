@@ -22,6 +22,7 @@
 #include "page_pixels.h"
 #include <QCryptographicHash>
 #include <QFile>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -546,10 +547,14 @@ QString EngineDocument::layoutFontDigest() const
     for (const auto &path : files) {
         auto digest = activeFonts.verifiedFontDigests.value(path);
         if (digest.isEmpty()) {
-            QFile file(path);
-            QCryptographicHash hash(QCryptographicHash::Sha256);
-            if (file.open(QIODevice::ReadOnly) && hash.addData(&file))
-                digest = hash.result().toHex();
+            // Fonts state resets when the last document closes, so this runs for
+            // every book that opens. Hashing the contents of sideloaded fonts took
+            // about 30 seconds for 478 MB of them on a Kobo. A replaced file gets
+            // another size or modification time.
+            const QFileInfo file(path);
+            digest = (path + '\n' + QString::number(file.size()) + '\n'
+                      + QString::number(file.lastModified().toMSecsSinceEpoch()))
+                             .toUtf8();
         }
         catalog.addData(digest + '\n');
     }
