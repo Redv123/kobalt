@@ -618,7 +618,9 @@ AnnotationController::DragActions Reader::annotationDragActions()
     };
     actions.lookup = [this] { lookupSelection(); };
     actions.selected = [this](bool allowImmediateSave) {
-        if (!annotation->mode() && selectionLinkPoint().x() < 0) {
+        // As in KOReader, a held word opens the dictionary,
+        // but a passage selected by moving the hold opens its actions.
+        if (!annotation->mode() && !annotation->extendingHold() && selectionLinkPoint().x() < 0) {
             lookupSelection();
         } else if (annotation->mode() && allowImmediateSave
                    && annotation->draft.editingId().isEmpty()) {
@@ -643,9 +645,7 @@ AnnotationController::DragActions Reader::annotationDragActions()
 
 void Reader::moveAnnotationDrag(QPoint point)
 {
-    // The initial lookup hold keeps its word. Lookup handles can adjust the
-    // range after release without enabling annotation mode.
-    if (!annotation->canMoveDrag())
+    if (!annotation->canMoveDrag(point))
         return;
     setAnnotationDragRefresh(true);
     annotation->moveDrag(point);
@@ -1355,5 +1355,20 @@ void Reader::removeAnnotation(const QString &id)
     connect(choice->primaryButton(), &QPushButton::clicked, this, [finish] { finish(true); });
     choice->show();
     choice->raise();
+}
+
+void Reader::selectLookupWord(const QString &start, const QString &end, std::function<void()> done)
+{
+    QPointer<Reader> guard(this);
+    annotation->selectRange(
+            start, end,
+            [guard, done] {
+                if (!guard)
+                    return;
+                guard->updateLookupBounds();
+                if (done)
+                    done();
+            },
+            {});
 }
 } // namespace kobalt::reader

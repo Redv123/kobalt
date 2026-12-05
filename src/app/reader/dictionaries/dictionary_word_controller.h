@@ -66,9 +66,12 @@ public:
 
     struct SelectionActions
     {
+        bool expand = false;
         std::function<bool()> hidden, suspended;
-        std::function<void()> syncControls, locate;
+        std::function<void()> syncControls, locate, reposition;
         std::function<void(ui::PanelTiming &)> present;
+        std::function<void(const QString &start, const QString &end, std::function<void()> ready)>
+                expandSelection;
     };
 
     void lookupSelection(const TextRange &selection, SelectionActions actions);

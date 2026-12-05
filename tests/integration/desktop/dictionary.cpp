@@ -111,7 +111,32 @@ void DesktopTests::dictionaryReadingCards()
 // Checks that holding vertical Japanese text selects the glyph and opens the dictionary.
 void DesktopTests::dictionaryVerticalJapaneseLookup()
 {
-    Fixture fixture(false);
+    // Defines single characters and 漢字, so a press grows only into that word.
+    class CharacterDictionary final : public DictionaryService
+    {
+    public:
+        QVector<DictionaryChoice> choices() const override
+        {
+            return { { "fixture", "Japanese fixture", "ja", true } };
+        }
+
+        bool select(const QString &, const QString &, QString *) override { return true; }
+
+        DictionaryResult lookup(const QString &, const QString &word) override
+        {
+            DictionaryResult result;
+            result.word = word;
+            result.received = result.restored = true;
+            result.dictionaryId = "fixture";
+            if (word.size() == 1 || word == QString::fromUtf8("漢字"))
+                result.html = "<p>" + word.toHtmlEscaped() + "</p>";
+            return result;
+        }
+    };
+
+    Fixture fixture(false, false, false, true, false, false, [](ReaderHostServices &services) {
+        services.dictionary = [] { return std::make_unique<CharacterDictionary>(); };
+    });
     QVERIFY(fixture.prepared);
     const QByteArray chapter =
             "<html xmlns='http://www.w3.org/1999/xhtml' xml:lang='ja'><head>"
@@ -131,16 +156,24 @@ void DesktopTests::dictionaryVerticalJapaneseLookup()
     QTRY_VERIFY(!fixture.state().value("busy").toBool());
     auto *page = static_cast<ReadingPage *>(fixture.widget("readingPage"));
     QVERIFY(page);
-    for (const auto *glyph : { "縦", "日", "漢", "辞" }) {
-        const auto term = QString::fromUtf8(glyph);
-        const auto point =
-                fixture.coordinateQuery(path, QPoint(-1, -1), [term](EngineDocument &model) {
-                    const auto hits = model.searchPage(term, model.page()).hits;
-                    if (hits.size() != 1)
-                        return QPoint(-1, -1);
-                    const auto rects = model.rangeRects(hits.first().start, hits.first().end);
-                    return rects.size() == 1 ? rects.first().center() : QPoint(-1, -1);
-                });
+    const auto glyphPoint = [&](const QString &glyph) {
+        return fixture.coordinateQuery(path, QPoint(-1, -1), [glyph](EngineDocument &model) {
+            const auto hits = model.searchPage(glyph, model.page()).hits;
+            if (hits.size() != 1)
+                return QPoint(-1, -1);
+            const auto rects = model.rangeRects(hits.first().start, hits.first().end);
+            return rects.size() == 1 ? rects.first().center() : QPoint(-1, -1);
+        });
+    };
+    const auto kan = glyphPoint(QString::fromUtf8("漢"));
+    const auto ji = glyphPoint(QString::fromUtf8("字"));
+    QVERIFY(kan.x() >= 0 && ji.x() >= 0);
+    const std::pair<const char *, const char *> presses[] = {
+        { "縦", "縦" }, { "日", "日" }, { "漢", "漢字" }, { "字", "漢字" }, { "辞", "辞" }
+    };
+    for (const auto &[glyph, word] : presses) {
+        const auto term = QString::fromUtf8(word);
+        const auto point = glyphPoint(QString::fromUtf8(glyph));
         QVERIFY2(point.x() >= 0, glyph);
         QVERIFY2(fixture.selectWord(page, point + QPoint(0, page->topHeight())), glyph);
         QTRY_VERIFY(fixture.visible("dictionary"));
@@ -148,6 +181,8 @@ void DesktopTests::dictionaryVerticalJapaneseLookup()
         QVERIFY(headword);
         QCOMPARE(headword->text(), term);
         QVERIFY(page->annotationContains(point));
+        if (term.size() > 1)
+            QTRY_VERIFY(page->annotationContains(kan) && page->annotationContains(ji));
         auto *editor = qobject_cast<QLineEdit *>(fixture.widget("dictionaryQuery"));
         QVERIFY(editor);
         const auto font = headword->font();
@@ -160,6 +195,21 @@ void DesktopTests::dictionaryVerticalJapaneseLookup()
         QVERIFY(fixture.dismissDictionary());
         QTRY_VERIFY(!fixture.visible("dictionary"));
     }
+
+    // Dragging the trailing handle down the column selects several characters.
+    const auto tate = glyphPoint(QString::fromUtf8("縦"));
+    const auto nichi = glyphPoint(QString::fromUtf8("日"));
+    QVERIFY(tate.x() >= 0 && nichi.x() >= 0);
+    QVERIFY(fixture.selectWord(page, tate + QPoint(0, page->topHeight())));
+    QTRY_VERIFY(fixture.visible("dictionary"));
+    QTRY_VERIFY(!page->annotationHandleRect(false).isEmpty());
+    const auto grip = page->annotationHandleRect(false).center();
+    QVERIFY(fixture.drag(page, grip, grip + (nichi - tate)));
+    QTRY_VERIFY(!fixture.state().value("annotation_dragging").toBool());
+    // The handle's tip stops at the character before the one under the finger.
+    const auto definitionFor = strings::get("dictionary_panel.definition_for");
+    QTRY_COMPARE(fixture.widget("dictionary")->accessibleName(),
+                 definitionFor.arg(QString::fromUtf8("縦書きの")));
 }
 
 // Nested definition lookup keeps the book selection and restores the exact previous definition page.

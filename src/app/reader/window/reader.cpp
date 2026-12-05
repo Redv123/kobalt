@@ -2007,12 +2007,18 @@ void Reader::updateLookupBounds()
 
 void Reader::lookupSelection()
 {
-    lookupRange(annotation->draft.range(), [this] { updateLookupBounds(); });
+    const auto &endpoints = annotation->draft.endpoints();
+    // A single pressed token may grow into a longer CJK dictionary word.
+    const bool expand = !annotation->mode() && endpoints.start.start == endpoints.end.start
+            && endpoints.start.end == endpoints.end.end;
+    lookupRange(
+            annotation->draft.range(), [this] { updateLookupBounds(); }, expand);
 }
 
-void Reader::lookupRange(const TextRange &range, std::function<void()> locate)
+void Reader::lookupRange(const TextRange &range, std::function<void()> locate, bool expand)
 {
     DictionaryWordController::SelectionActions actions;
+    actions.expand = expand;
     actions.hidden = [this] { return lifecycleHidden; };
     actions.suspended = [this] { return services.lifecycle.suspended(); };
     actions.syncControls = [this] {
@@ -2020,10 +2026,18 @@ void Reader::lookupRange(const TextRange &range, std::function<void()> locate)
         updateLinkReturn();
     };
     actions.locate = std::move(locate);
+    actions.reposition = [this] {
+        if (dictionaryPanel.shown() && !lookupBounds.isEmpty())
+            dictionaryPanel->reposition(lookupBounds, readingCardArea(), lookupVertical);
+    };
     actions.present = [this](ui::PanelTiming &timing) {
         showDictionaryVisit();
         timing.finish(dictionaryPanel.built());
         syncAnnotationControls();
+    };
+    actions.expandSelection = [this](const QString &start, const QString &end,
+                                     std::function<void()> ready) {
+        selectLookupWord(start, end, std::move(ready));
     };
     dictionaryWords->lookupSelection(range, std::move(actions));
 }

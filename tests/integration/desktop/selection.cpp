@@ -58,25 +58,40 @@ void DesktopTests::wordSelection()
                 && !page->annotationHandleRect(false).isEmpty());
     QVERIFY(!page->annotationHandleHitRegion().isEmpty());
     QVERIFY(!toggle->isChecked());
-    // Moving a held lookup across other words or past a page edge must
-    // retain its original word and consume the whole gesture.
-    for (const auto destination : { later, QPoint(10, page->height() / 2),
+    // Moving a held lookup across other words extends it from the held word,
+    // and the release offers Look up for the selection. Moving it past a page
+    // edge never turns the page. Expansion requires crossing the last word's
+    // far edge.
+    const auto beyond = fixture.wordPoint(4);
+    QVERIFY(beyond.x() >= 0);
+    for (const auto destination : { beyond, QPoint(10, page->height() / 2),
                                     QPoint(page->width() / 2, page->height() - 10) }) {
         QVERIFY(fixture.click(page, first));
         QTRY_VERIFY(fixture.visible("annotationCancel"));
         QVERIFY(fixture.press("annotationCancel"));
         QVERIFY(fixture.drag(page, first, destination, true));
         QTRY_VERIFY(!fixture.state().value("annotation_dragging").toBool());
+        QTRY_VERIFY(fixture.visible("selectionLookup"));
+        QVERIFY(!fixture.visible("dictionary"));
+        QVERIFY(fixture.press("selectionLookup"));
         QTRY_VERIFY(fixture.visible("dictionary"));
-        QCOMPARE(headword->text(), word);
         QVERIFY(page->annotationContains(first - QPoint(0, page->topHeight())));
-        QVERIFY(!page->annotationContains(later - QPoint(0, page->topHeight())));
+        if (destination == beyond) {
+            QTRY_VERIFY(headword->text() != word);
+            QVERIFY(page->annotationContains(later - QPoint(0, page->topHeight())));
+        }
         QTRY_VERIFY(!page->annotationHandleRect(true).isEmpty()
                     && !page->annotationHandleRect(false).isEmpty());
         QVERIFY(!page->annotationHandleHitRegion().isEmpty());
         QCOMPARE(fixture.state().value("position"), position);
         QVERIFY(!toggle->isChecked());
     }
+    QVERIFY(fixture.click(page, first));
+    QTRY_VERIFY(fixture.visible("annotationCancel"));
+    QVERIFY(fixture.press("annotationCancel"));
+    QVERIFY(fixture.selectWord(page, first));
+    QTRY_VERIFY(fixture.visible("dictionary"));
+    QTRY_COMPARE(headword->text(), word);
     // Lookup handles adjust a phrase without enabling annotations or turning pages.
     const auto second = fixture.wordPoint(1);
     QVERIFY(second.x() >= 0);

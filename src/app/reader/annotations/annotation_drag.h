@@ -29,6 +29,8 @@ struct AnnotationDrag
     quint64 edgeGeneration = 0;
     // The page menu or a hold past the last word requested this adjustment.
     bool pageAction = false;
+    // A lookup hold has moved beyond the held word and now extends the selection.
+    bool extending = false;
     // The page turn that this press asked for: -1, 1 or 0 for none.
     int turn = 0;
     kobalt::AnnotationPageEdges edges;
@@ -42,7 +44,7 @@ struct AnnotationDrag
     void begin(Boundary pressed, QPoint at, bool immediate = false)
     {
         phase = Phase::Active;
-        requestPending = released = loadingEdges = pageAction = false;
+        requestPending = released = loadingEdges = pageAction = extending = false;
         boundary = pressed;
         handle = movesEnd();
         saveOnRelease = immediate;

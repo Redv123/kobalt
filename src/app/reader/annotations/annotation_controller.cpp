@@ -421,8 +421,19 @@ void AnnotationController::beginDrag(QPoint point, AnnotationDrag::Boundary boun
         requestDrag();
 }
 
+bool AnnotationController::canMoveDrag(QPoint point) const
+{
+    return drag.active()
+            && (enabled || drag.handle || drag.extending
+                || (point - drag.origin).manhattanLength() > ui::metrics::lookup::moveTolerance);
+}
+
 void AnnotationController::moveDrag(QPoint point)
 {
+    // As in KOReader, moving a lookup hold extends the selection from the held
+    // word. Small movement keeps the word.
+    if (!enabled && !drag.handle)
+        drag.extending = true;
     drag.point = point;
     if (pageEndHold.isActive()) {
         // Small movements in the margin belong to the same hold.
@@ -678,6 +689,36 @@ void AnnotationController::requestHit()
                     : drag.boundary == AnnotationDrag::Boundary::End ? draft.endpoints().end.end
                                                                      : QString(),
             drag.boundary == AnnotationDrag::Boundary::Start);
+}
+
+void AnnotationController::selectRange(const QString &start, const QString &end,
+                                       std::function<void()> ready, std::function<void()> rejected)
+{
+    // Saved highlights use empty tokens at their positions in the same way.
+    AnnotationToken first, last;
+    first.start = first.end = start;
+    last.start = last.end = end;
+    AnnotationDraft::Ranges others;
+    if (enabled)
+        for (const auto &item : highlights.highlights())
+            if (item.id != draft.editingId())
+                others.append({ item.start, item.end });
+    QPointer<AnnotationController> guard(this);
+    draft.resolve(
+            { first, last, false, false }, std::move(others),
+            [this](bool reversed) {
+                if (reversed && drag.active())
+                    drag.swapEnd();
+                syncMarkup();
+            },
+            [guard, epoch = draft.generation(), ready = std::move(ready)] {
+                if (!guard)
+                    return;
+                guard->callbacks.paintSelection();
+                if (guard && guard->draft.generation() == epoch && ready)
+                    ready();
+            },
+            std::move(rejected), false);
 }
 
 void AnnotationController::resolveEdge(const AnnotationToken &token, std::function<void()> ready,

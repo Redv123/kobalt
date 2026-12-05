@@ -4,6 +4,7 @@
 #include "word_list.h"
 #include "word_page.h"
 #include "app/reader/settings/pages/dictionaries_page.h"
+#include "dictionaries/cjk_lookup.h"
 #include "dictionaries/manager.h"
 #include "settings/features.h"
 #include "reading/reader_session.h"
@@ -245,19 +246,33 @@ void DictionaryWordController::lookupSelection(const TextRange &selection, Selec
                     return;
                 }
                 actions.locate();
-                const auto result = guard->lookup(query);
+                const auto lookup = lookupSelectionText(
+                        *guard->dictionary, guard->book.identity(),
+                        CjkLookupRange{ range.start, range.end, range.text, range.lookupForward,
+                                        range.lookupPrefix },
+                        guard->book.session()->state().value("language").toString(),
+                        actions.expand);
+                const auto &result = lookup.result;
                 // A native dictionary can reenter the reader and dismiss this visit.
                 if (!guard || guard->selectionEpoch != epoch || actions.hidden())
                     return;
                 timing.stage("lookup");
                 timing.field("chars", result.html.size());
+                timing.field("candidates", lookup.candidates);
                 guard->dictionaryHistory.clear();
-                guard->dictionaryVisit = { query, result };
+                guard->dictionaryVisit = { lookup.query, result };
                 guard->lookupContext = range.context;
-                guard->lookupPosition = range.start;
+                guard->lookupPosition = lookup.position;
                 actions.present(timing);
                 if (guard)
                     actions.syncControls();
+                if (guard && !lookup.expandedStart.isEmpty() && actions.expandSelection)
+                    actions.expandSelection(
+                            lookup.expandedStart, lookup.expandedEnd,
+                            guard->forCurrentVisit([guard, reposition = actions.reposition] {
+                                if (guard && guard->dictionaryPanel.shown() && reposition)
+                                    reposition();
+                            }));
             },
             true);
 }

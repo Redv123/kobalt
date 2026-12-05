@@ -146,13 +146,17 @@ public:
 
     bool dragging() const { return drag.active(); }
 
+    bool extendingHold() const { return drag.extending; }
+
     bool gesturePending() const { return drag.phase != AnnotationDrag::Phase::Idle; }
 
-    bool canMoveDrag() const { return drag.active() && (enabled || drag.handle); }
+    bool canMoveDrag(QPoint point) const;
 
     void beginDrag(QPoint point, AnnotationDrag::Boundary boundary, bool saveOnRelease);
     void moveDrag(QPoint point);
     void finishDrag(bool cancelled);
+    void selectRange(const QString &start, const QString &end, std::function<void()> ready,
+                     std::function<void()> rejected = {});
     // The shown page got another number. Its text did not move, so ask again
     // for the word of a new press whose answer no longer counts.
     void repeatHit();

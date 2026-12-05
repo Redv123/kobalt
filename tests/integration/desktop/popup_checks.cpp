@@ -190,6 +190,9 @@ void checkReadingCards(int preset, bool dark, bool vertical, bool customFont)
             result.dictionaryId = selected;
             result.dictionary = selected == "fixture" ? "Sample dictionary" : "Other dictionary";
             result.received = result.restored = true;
+            // Like a real dictionary, it has no entry for a run of Japanese text.
+            if (word.size() > 1 && word.at(0).unicode() >= 0x3000)
+                return result;
             result.html = "<p>A place on the coast where ships can shelter.</p>"
                     + QString("<p>Pilots guide boats to the sheltered side when the sea is rough. "
                               "A light marks the way into the harbor.</p>")
