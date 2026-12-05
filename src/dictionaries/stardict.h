@@ -34,6 +34,8 @@ public:
 
     bool select(const QString &book, const QString &id, QString *error) override;
     DictionaryResult lookup(const QString &book, const QString &word) override;
+    DictionaryResult lookupAny(const QString &book, const QStringList &words,
+                               int *matchedIndex = nullptr) override;
 
 private:
     QString directory, activeId;

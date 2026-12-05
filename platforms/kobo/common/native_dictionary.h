@@ -21,6 +21,8 @@ public:
     QVector<DictionaryChoice> choices() const;
     bool select(const QString &book, const QString &id, QString *error);
     DictionaryResult lookup(const QString &book, const QString &word);
+    DictionaryResult lookupAny(const QString &book, const QStringList &words,
+                               int *matchedIndex = nullptr);
 #ifndef KOBALT_READER_HARDWARE
     static void testCommand();
 #endif

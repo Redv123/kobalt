@@ -47,6 +47,8 @@ public:
     QVector<DictionaryChoice> choices() const override;
     bool select(const QString &book, const QString &id, QString *error) override;
     DictionaryResult lookup(const QString &book, const QString &word) override;
+    DictionaryResult lookupAny(const QString &book, const QStringList &words,
+                               int *matchedIndex = nullptr) override;
     QSet<QString> removingIds() const;
     bool installed(const QString &id) const;
     bool busy() const;

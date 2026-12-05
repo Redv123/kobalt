@@ -1,7 +1,10 @@
 # Dictionaries
 
 - Hold a word to look it up in an installed dictionary. A full-width definition panel opens on the half away from the word. On a screen shorter than 3.4 inches, it can grow to 62% of the screen height when there is room beside the selection.
-- Dictionary lookup accepts individual Han characters in Chinese and Japanese text, including vertical Japanese text. It uses Unicode boundaries, not a Japanese morphological dictionary, so it does not infer compound words.
+- Dictionary lookup accepts individual Han characters in Chinese and Japanese text, including vertical Japanese text.
+  - Holding a single Chinese or Japanese character looks up the longest dictionary word that starts there, up to eight characters, then a compound that starts one character earlier, then the character itself. Ruby annotations are skipped. The selection grows to the word that was found.
+  - Japanese lookup also tries dictionary forms of inflected verbs and adjectives, such as 食べる for 食べなかった. A selection that spans several tokens, or one made while highlighting, is looked up as selected.
+  - Each attempt is a dictionary lookup, so the number of attempts is bounded and the shortest words are always tried.
 - Hold a word in a definition until it is outlined, then release to look it up in the same sheet. Tap Back to return to the previous definition, with its page and word selection restored. The original book selection stays in place while you move between definitions.
 
 - If the page or text layout changes during a hold, Kobalt discards the old lookup target.

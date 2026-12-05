@@ -2,6 +2,8 @@
 #include "check.h"
 #include "epub_fixture.h"
 #include "engine/blaze/adapter/engine_document.h"
+#include "dictionaries/cjk_lookup.h"
+#include "platform/api/dictionary_service.h"
 #include "render/page_content.h"
 #include <lvfntman.h>
 #include <QGuiApplication>
@@ -135,6 +137,72 @@ int main(int argc, char **argv)
         checkNominalFallback();
         require(reader.go(0), "Cannot return to the vertical fallback chapter");
         checkLookup(reader, "漢");
+        {
+            // Multi-character vertical selection, handle dragging and ruby-free lookup context.
+            const auto firstHits = reader.searchPage(QString::fromUtf8("漢"), 0).hits;
+            const auto secondHits = reader.searchPage(QString::fromUtf8("字"), 0).hits;
+            const auto thirdHits = reader.searchPage(QString::fromUtf8("読"), 0).hits;
+            require(firstHits.size() == 1 && secondHits.size() == 1 && thirdHits.size() == 1,
+                    "Cannot locate multi-character vertical lookup glyphs");
+            const auto firstRect =
+                    reader.rangeRects(firstHits.first().start, firstHits.first().end);
+            const auto thirdRect =
+                    reader.rangeRects(thirdHits.first().start, thirdHits.first().end);
+            require(firstRect.size() == 1 && thirdRect.size() == 1,
+                    "Missing vertical glyph rects for multi-character selection");
+            const auto firstToken = reader.annotationTokenAt(firstRect.first().center());
+            const auto dragged = reader.annotationDragTokenAt(
+                    QPoint(thirdRect.first().center().x(), thirdRect.first().bottom() + 4),
+                    firstToken.end, false);
+            require(dragged.text == QString::fromUtf8("読"),
+                    qPrintable("Vertical handle drag returned '" + dragged.text + "'"));
+            const auto multiRange = reader.annotationRange(
+                    firstToken.start, firstToken.end, dragged.start, dragged.end, false, false);
+            require(!multiRange.start.isEmpty() && !multiRange.end.isEmpty(),
+                    "Vertical multi-character annotationRange failed");
+            const auto multiGeometry = reader.annotationGeometry(multiRange.start, multiRange.end);
+            require(multiGeometry.vertical && !multiGeometry.rectangles.isEmpty()
+                            && multiGeometry.start.visible && multiGeometry.end.visible
+                            && multiGeometry.start.outward == QPoint(0, -1)
+                            && multiGeometry.end.outward == QPoint(0, 1),
+                    "Vertical multi-character selection geometry lost its vertical handles");
+
+            // Lookup context skips <rt> furigana and lists base characters for longest match.
+            const auto ctx = reader.textRange(firstToken.start, firstToken.end, true);
+            QString forward;
+            for (const auto &ch : ctx.lookupForward)
+                forward += ch.text;
+            require(forward == QString::fromUtf8("漢字を読みます"),
+                    qPrintable("Expected ruby-free forward lookup context, got '" + forward + "'"));
+
+            const auto secondRect =
+                    reader.rangeRects(secondHits.first().start, secondHits.first().end);
+            const auto secondToken = reader.annotationTokenAt(secondRect.first().center());
+            const auto secondCtx = reader.textRange(secondToken.start, secondToken.end, true);
+            require(secondCtx.lookupPrefix.text == QString::fromUtf8("漢"),
+                    qPrintable("Expected preceding base kanji '漢', got '"
+                               + secondCtx.lookupPrefix.text + "'"));
+
+            const auto candidates = buildCjkLookupCandidates(ctx, QStringLiteral("ja"), true);
+            QStringList queries;
+            for (const auto &c : candidates)
+                queries.append(c.query);
+            require(queries.contains(QString::fromUtf8("漢字")),
+                    "Longest-match candidates missed compound word '漢字'");
+            require(queries.indexOf(QString::fromUtf8("漢字"))
+                            < queries.indexOf(QString::fromUtf8("漢")),
+                    "Compound word '漢字' must be tried before single character '漢'");
+
+            const auto prefixCandidates =
+                    buildCjkLookupCandidates(secondCtx, QStringLiteral("ja"), true);
+            QStringList prefixQueries;
+            for (const auto &c : prefixCandidates)
+                prefixQueries.append(c.query);
+            require(prefixQueries.contains(QString::fromUtf8("漢字"))
+                            && prefixQueries.indexOf(QString::fromUtf8("漢字"))
+                                    < prefixQueries.indexOf(QString::fromUtf8("字")),
+                    "Tapping the second character must try prefix compound '漢字' before '字'");
+        }
         data["v.xhtml"] = originalChapter;
     }
     EngineDocument model(test::readerFonts());
@@ -432,6 +500,107 @@ int main(int argc, char **argv)
             files.insert("v.xhtml", verticalChapter("body"));
             checkMargins(book("Late vertical chapter", files, spine), "late-vertical-chapter", 16);
         }
+    }
+    // Verify Japanese deinflection and batch candidate lookup.
+    {
+        auto hasBase = [](const char *surface, const char *expected) {
+            return deinflectJapanese(QString::fromUtf8(surface))
+                    .contains(QString::fromUtf8(expected));
+        };
+        require(hasBase("食べていました", "食べる"), "Failed to deinflect 食べていました -> 食べる");
+        require(hasBase("食べなかった", "食べる"), "Failed to deinflect 食べなかった -> 食べる");
+        require(hasBase("食べませんでした", "食べる"),
+                "Failed to deinflect 食べませんでした -> 食べる");
+        require(hasBase("美しかった", "美しい"), "Failed to deinflect 美しかった -> 美しい");
+        require(hasBase("美しくなかった", "美しい"), "Failed to deinflect 美しくなかった -> 美しい");
+        require(hasBase("読みました", "読む"), "Failed to deinflect 読みました -> 読む");
+        require(hasBase("読ませられた", "読む"), "Failed to deinflect 読ませられた -> 読む");
+        require(hasBase("行った", "行く"), "Failed to deinflect 行った -> 行く");
+        require(!hasBase("図書館", "図書館る"), "Plain noun 図書館 must not append る");
+
+        struct StubDictionary final : DictionaryService
+        {
+            QVector<DictionaryChoice> choices() const override { return {}; }
+            bool select(const QString &, const QString &, QString *) override { return true; }
+            DictionaryResult lookup(const QString &, const QString &word) override
+            {
+                DictionaryResult r;
+                r.word = word;
+                r.received = true;
+                if (word == QString::fromUtf8("食べる") || word == QString::fromUtf8("图书馆"))
+                    r.html = QStringLiteral("<p>found</p>");
+                return r;
+            }
+        } dict;
+        int matched = -1;
+        const auto jaResult = dict.lookupAny(
+                QStringLiteral("book"),
+                QStringList{ QString::fromUtf8("食べていた"), QString::fromUtf8("食べる"),
+                             QString::fromUtf8("食") },
+                &matched);
+        require(matched == 1 && !jaResult.html.isEmpty()
+                        && jaResult.word == QString::fromUtf8("食べる"),
+                "lookupAny did not return the matched deinflected dictionary entry");
+
+        TextRange zhRange;
+        zhRange.start = QStringLiteral("s0");
+        zhRange.end = QStringLiteral("e0");
+        zhRange.text = QString::fromUtf8("图");
+        zhRange.lookupForward = {
+            { QString::fromUtf8("图"), QStringLiteral("s0"), QStringLiteral("e0") },
+            { QString::fromUtf8("书"), QStringLiteral("s1"), QStringLiteral("e1") },
+            { QString::fromUtf8("馆"), QStringLiteral("s2"), QStringLiteral("e2") },
+        };
+        const auto zhCandidates = buildCjkLookupCandidates(zhRange, QStringLiteral("zh"), true);
+        require(zhCandidates.size() == 3 && zhCandidates.first().query == QString::fromUtf8("图书馆")
+                        && zhCandidates.first().end == QStringLiteral("e2"),
+                "Chinese longest-match candidates should try 图书馆 first without Japanese rules");
+
+        // A long inflected run must not crowd out short words or the pressed character.
+        TextRange longRange;
+        longRange.start = QStringLiteral("s0");
+        longRange.end = QStringLiteral("e0");
+        longRange.text = QString::fromUtf8("食");
+        const auto run = QString::fromUtf8("食べさせられなかった");
+        for (int i = 0; i < 8; ++i)
+            longRange.lookupForward.append({ run.mid(i, 1),
+                                             QStringLiteral("s%1").arg(i),
+                                             QStringLiteral("e%1").arg(i) });
+        longRange.lookupPrefix = { QString::fromUtf8("を"), QStringLiteral("p"),
+                                   QStringLiteral("pe") };
+        const auto longCandidates =
+                buildCjkLookupCandidates(longRange, QStringLiteral("ja"), true);
+        QStringList longQueries;
+        for (const auto &c : longCandidates)
+            longQueries.append(c.query);
+        require(longCandidates.size() <= 25,
+                qPrintable(QStringLiteral("Too many lookup candidates: %1")
+                                   .arg(longCandidates.size())));
+        require(longQueries.contains(QString::fromUtf8("食べ"))
+                        && longQueries.contains(QString::fromUtf8("を食"))
+                        && longQueries.last() == QString::fromUtf8("食")
+                        && longQueries.indexOf(QString::fromUtf8("食べ"))
+                                < longQueries.indexOf(QString::fromUtf8("を食")),
+                qPrintable("Long run dropped short candidates: " + longQueries.join(',')));
+
+        // Nickel answers 部屋の外 with its nearest entry, 部屋: the entry, not
+        // the echoed query, decides the match.
+        const QStringList room{ QString::fromUtf8("部屋の外"), QString::fromUtf8("部屋の"),
+                                QString::fromUtf8("部屋"), QString::fromUtf8("部") };
+        const auto anchored = QString::fromUtf8(
+                "<w><a name=\"部屋\" /><b>部屋</b>部屋の外へ出る。</w>");
+        require(definedCandidate(room.first(), anchored, room, 0) == 2,
+                "An anchored entry did not decide the matched candidate");
+        require(definedCandidate(room.first(), QString::fromUtf8("<p>部屋</p>"), room, 0) == 2,
+                "Entry text did not decide the matched candidate");
+        require(definedCandidate(QString::fromUtf8("部屋"), QString::fromUtf8("<p>…</p>"),
+                                 room, 0)
+                        == 2,
+                "A reported headword did not decide the matched candidate");
+        require(definedCandidate(room.first(), QString::fromUtf8("<w><a name=\"外\" /></w>"),
+                                 room, 0)
+                        == -1,
+                "An unrelated entry matched a candidate");
     }
     std::puts(
             "PASS: mixed chapters and blocks, inline acceptance, page progression, selection and reflow");

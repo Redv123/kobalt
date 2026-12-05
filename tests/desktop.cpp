@@ -6206,6 +6206,9 @@ void checkReadingCards(int preset, bool dark, bool vertical, bool customFont = f
             result.dictionaryId = selected;
             result.dictionary = selected == "fixture" ? "Sample dictionary" : "Other dictionary";
             result.received = result.restored = true;
+            // Like a real dictionary, it has no entry for a run of Japanese text.
+            if (word.size() > 1 && word.at(0).unicode() >= 0x3000)
+                return result;
             result.html = "<p>A place on the coast where ships can shelter.</p>"
                     + QString("<p>Pilots guide boats to the sheltered side when the sea is rough. "
                               "A light marks the way into the harbor.</p>")
@@ -10583,7 +10586,32 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
     // Checks that holding vertical Japanese text selects the glyph and opens the dictionary.
     void dictionaryVerticalJapaneseLookup()
     {
-        Fixture fixture(false);
+        // Defines single characters and 漢字, so a press grows only into that word.
+        class CharacterDictionary final : public DictionaryService
+        {
+        public:
+            QVector<DictionaryChoice> choices() const override
+            {
+                return { { "fixture", "Japanese fixture", "ja", true } };
+            }
+
+            bool select(const QString &, const QString &, QString *) override { return true; }
+
+            DictionaryResult lookup(const QString &, const QString &word) override
+            {
+                DictionaryResult result;
+                result.word = word;
+                result.received = result.restored = true;
+                result.dictionaryId = "fixture";
+                if (word.size() == 1 || word == QString::fromUtf8("漢字"))
+                    result.html = "<p>" + word.toHtmlEscaped() + "</p>";
+                return result;
+            }
+        };
+
+        Fixture fixture(false, false, false, true, false, false, [](ReaderHostServices &services) {
+            services.dictionary = [] { return std::make_unique<CharacterDictionary>(); };
+        });
         QVERIFY(fixture.prepared);
         const QByteArray chapter =
                 "<html xmlns='http://www.w3.org/1999/xhtml' xml:lang='ja'><head>"
@@ -10603,16 +10631,24 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
         QTRY_VERIFY(!fixture.state().value("busy").toBool());
         auto *page = static_cast<ReadingPage *>(fixture.widget("readingPage"));
         QVERIFY(page);
-        for (const auto *glyph : { "縦", "日", "漢", "辞" }) {
-            const auto term = QString::fromUtf8(glyph);
-            const auto point =
-                    fixture.coordinateQuery(path, QPoint(-1, -1), [term](EngineDocument &model) {
-                        const auto hits = model.searchPage(term, model.page()).hits;
-                        if (hits.size() != 1)
-                            return QPoint(-1, -1);
-                        const auto rects = model.rangeRects(hits.first().start, hits.first().end);
-                        return rects.size() == 1 ? rects.first().center() : QPoint(-1, -1);
-                    });
+        const auto glyphPoint = [&](const QString &glyph) {
+            return fixture.coordinateQuery(path, QPoint(-1, -1), [glyph](EngineDocument &model) {
+                const auto hits = model.searchPage(glyph, model.page()).hits;
+                if (hits.size() != 1)
+                    return QPoint(-1, -1);
+                const auto rects = model.rangeRects(hits.first().start, hits.first().end);
+                return rects.size() == 1 ? rects.first().center() : QPoint(-1, -1);
+            });
+        };
+        const auto kan = glyphPoint(QString::fromUtf8("漢"));
+        const auto ji = glyphPoint(QString::fromUtf8("字"));
+        QVERIFY(kan.x() >= 0 && ji.x() >= 0);
+        const std::pair<const char *, const char *> presses[] = {
+            { "縦", "縦" }, { "日", "日" }, { "漢", "漢字" }, { "字", "漢字" }, { "辞", "辞" }
+        };
+        for (const auto &[glyph, word] : presses) {
+            const auto term = QString::fromUtf8(word);
+            const auto point = glyphPoint(QString::fromUtf8(glyph));
             QVERIFY2(point.x() >= 0, glyph);
             QVERIFY2(fixture.selectWord(page, point + QPoint(0, page->topHeight())), glyph);
             QTRY_VERIFY(fixture.visible("dictionary"));
@@ -10620,6 +10656,8 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
             QVERIFY(headword);
             QCOMPARE(headword->text(), term);
             QVERIFY(page->annotationContains(point));
+            if (term.size() > 1)
+                QTRY_VERIFY(page->annotationContains(kan) && page->annotationContains(ji));
             auto *editor = qobject_cast<QLineEdit *>(fixture.widget("dictionaryQuery"));
             QVERIFY(editor);
             const auto font = headword->font();
@@ -10632,6 +10670,21 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
             QVERIFY(fixture.dismissDictionary());
             QTRY_VERIFY(!fixture.visible("dictionary"));
         }
+
+        // Dragging the trailing handle down the column selects several characters.
+        const auto tate = glyphPoint(QString::fromUtf8("縦"));
+        const auto nichi = glyphPoint(QString::fromUtf8("日"));
+        QVERIFY(tate.x() >= 0 && nichi.x() >= 0);
+        QVERIFY(fixture.selectWord(page, tate + QPoint(0, page->topHeight())));
+        QTRY_VERIFY(fixture.visible("dictionary"));
+        QTRY_VERIFY(!page->annotationHandleRect(false).isEmpty());
+        const auto grip = page->annotationHandleRect(false).center();
+        QVERIFY(fixture.drag(page, grip, grip + (nichi - tate)));
+        QTRY_VERIFY(!fixture.state().value("annotation_dragging").toBool());
+        // The handle's tip stops at the character before the one under the finger.
+        const auto definitionFor = strings::get("dictionary_panel.definition_for");
+        QTRY_COMPARE(fixture.widget("dictionary")->accessibleName(),
+                     definitionFor.arg(QString::fromUtf8("縦書きの")));
     }
 
     // Nested definition lookup keeps the book selection and restores the exact previous definition page.
@@ -11665,25 +11718,40 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
                     && !page->annotationHandleRect(false).isEmpty());
         QVERIFY(!page->annotationHandleHitRegion().isEmpty());
         QVERIFY(!toggle->isChecked());
-        // Moving a held lookup across other words or past a page edge must
-        // retain its original word and consume the whole gesture.
-        for (const auto destination : { later, QPoint(10, page->height() / 2),
+        // Moving a held lookup across other words extends it from the held word,
+        // and the release offers Look up for the selection. Moving it past a page
+        // edge never turns the page. Expansion requires crossing the last word's
+        // far edge.
+        const auto beyond = fixture.wordPoint(4);
+        QVERIFY(beyond.x() >= 0);
+        for (const auto destination : { beyond, QPoint(10, page->height() / 2),
                                         QPoint(page->width() / 2, page->height() - 10) }) {
             QVERIFY(fixture.click(page, first));
             QTRY_VERIFY(fixture.visible("annotationCancel"));
             QVERIFY(fixture.press("annotationCancel"));
             QVERIFY(fixture.drag(page, first, destination, true));
             QTRY_VERIFY(!fixture.state().value("annotation_dragging").toBool());
+            QTRY_VERIFY(fixture.visible("selectionLookup"));
+            QVERIFY(!fixture.visible("dictionary"));
+            QVERIFY(fixture.press("selectionLookup"));
             QTRY_VERIFY(fixture.visible("dictionary"));
-            QCOMPARE(headword->text(), word);
             QVERIFY(page->annotationContains(first - QPoint(0, page->topHeight())));
-            QVERIFY(!page->annotationContains(later - QPoint(0, page->topHeight())));
+            if (destination == beyond) {
+                QTRY_VERIFY(headword->text() != word);
+                QVERIFY(page->annotationContains(later - QPoint(0, page->topHeight())));
+            }
             QTRY_VERIFY(!page->annotationHandleRect(true).isEmpty()
                         && !page->annotationHandleRect(false).isEmpty());
             QVERIFY(!page->annotationHandleHitRegion().isEmpty());
             QCOMPARE(fixture.state().value("position"), position);
             QVERIFY(!toggle->isChecked());
         }
+        QVERIFY(fixture.click(page, first));
+        QTRY_VERIFY(fixture.visible("annotationCancel"));
+        QVERIFY(fixture.press("annotationCancel"));
+        QVERIFY(fixture.selectWord(page, first));
+        QTRY_VERIFY(fixture.visible("dictionary"));
+        QTRY_COMPARE(headword->text(), word);
         // Lookup handles adjust a phrase without enabling annotations or turning pages.
         const auto second = fixture.wordPoint(1);
         QVERIFY(second.x() >= 0);

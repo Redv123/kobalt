@@ -80,7 +80,7 @@
   - Reflow invalidates those locations; recoloring or restyling a saved passage preserves them.
 
 - Hold a word to select that word. Hold detection uses input timestamps when rendering delays delivery. Cancelling a contact cancels its pending hold, including in the library and font picker.
-- In normal reading, releasing it opens dictionary lookup. The selection has an outline and adjustment handles. Moving during the initial hold keeps the original word.
+- In normal reading, releasing it opens dictionary lookup. The selection has an outline and adjustment handles. Moving the held finger past the word extends the selection from it, and the release opens Look up and applicable link actions instead of the dictionary. Small movement keeps the word, and the hold never turns the page.
 - After release, drag either handle to select a phrase. Releasing a handle looks up the complete phrase in the selected dictionary, with line breaks and repeated spaces treated as one space. Lookup handles stay on the current page and do not enable highlight mode or save an annotation. Tap inside the selection for Dictionary and applicable link actions.
 - Normal selection menus offer dictionary lookup, applicable link actions and Clear selection, without annotation tools.
   - Closing the dictionary with X or a tap outside the selection clears the entire lookup selection and its handles when highlight mode is off. The outside tap does not turn a page or open the menu.

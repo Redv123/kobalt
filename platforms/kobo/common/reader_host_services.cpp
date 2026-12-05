@@ -199,6 +199,12 @@ public:
         return adapter.lookup(book, word);
     }
 
+    DictionaryResult lookupAny(const QString &book, const QStringList &words,
+                               int *matchedIndex = nullptr) override
+    {
+        return adapter.lookupAny(book, words, matchedIndex);
+    }
+
 private:
     NativeDictionary adapter;
 };

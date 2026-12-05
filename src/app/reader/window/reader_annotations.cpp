@@ -770,10 +770,15 @@ int Reader::annotationDragPageDirection(QPoint point) const
 
 void Reader::moveAnnotationDrag(QPoint point)
 {
-    // The initial lookup hold keeps its word. Lookup handles can adjust the
-    // range after release without enabling annotation mode.
-    if (!annotationDrag.active() || (!annotationMode && !annotationDrag.handle))
+    if (!annotationDrag.active())
         return;
+    // As in KOReader, moving a lookup hold extends the selection from the held
+    // word. Small movement keeps the word.
+    if (!annotationMode && !annotationDrag.handle && !annotationDrag.extending) {
+        if ((point - annotationDrag.origin).manhattanLength() <= metrics::lookup::moveTolerance)
+            return;
+        annotationDrag.extending = true;
+    }
     setAnnotationDragRefresh(true);
     annotationDrag.point = point;
     requestAnnotationDrag();
@@ -909,8 +914,12 @@ void Reader::requestAnnotationDrag()
                         guard->annotationDrag.end();
                         if (!guard->annotationMode
                             && !guard->annotationDraft->range().start.isEmpty()) {
+                            // As in KOReader, a held word opens the dictionary,
+                            // but a passage selected by moving the hold opens
+                            // its actions.
                             if (!guard->annotationDrag.handle
-                                && guard->selectionLinkPoint().x() >= 0)
+                                && (guard->annotationDrag.extending
+                                    || guard->selectionLinkPoint().x() >= 0))
                                 guard->showAnnotationActions();
                             else
                                 guard->lookupSelection();
@@ -1895,5 +1904,32 @@ void Reader::removeAnnotation(const QString &id)
     connect(choice->primaryButton(), &QPushButton::clicked, this, [finish] { finish(true); });
     choice->show();
     choice->raise();
+}
+
+void Reader::selectLookupWord(const QString &start, const QString &end, quint64 epoch)
+{
+    // Saved highlights use empty tokens at their positions in the same way.
+    AnnotationToken first, last;
+    first.start = first.end = start;
+    last.start = last.end = end;
+    QPointer<Reader> guard(this);
+    resolveAnnotationTokens(
+            first, last, false, false,
+            [guard, epoch] {
+                if (!guard || guard->lookupEpoch != epoch || guard->dictionaryPanel->isHidden())
+                    return;
+                QRect bounds;
+                const auto &geometry = guard->annotationDraft->geometry();
+                for (const auto &rect : geometry.rectangles)
+                    bounds = bounds.united(rect);
+                if (bounds.isEmpty())
+                    return;
+                guard->lookupVertical = geometry.vertical;
+                guard->lookupBounds = bounds.translated(
+                        guard->page->mapTo(guard, QPoint(0, guard->page->topHeight())));
+                guard->dictionaryPanel->reposition(guard->lookupBounds, guard->readingCardArea(),
+                                                   guard->lookupVertical);
+            },
+            {});
 }
 } // namespace kobalt::reader

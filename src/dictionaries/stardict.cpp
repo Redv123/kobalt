@@ -520,18 +520,29 @@ bool FolderDictionaries::select(const QString &book, const QString &id, QString 
 
 DictionaryResult FolderDictionaries::lookup(const QString &book, const QString &word)
 {
+    return lookupAny(book, QStringList{ word });
+}
+
+DictionaryResult FolderDictionaries::lookupAny(const QString &book, const QStringList &words,
+                                               int *matchedIndex)
+{
+    if (matchedIndex)
+        *matchedIndex = -1;
+    if (words.isEmpty())
+        return {};
     DictionaryResult result;
-    result.word = word;
+    result.word = words.first();
     QString error;
     const auto available = choices();
     const auto id = selected.value(book, available.isEmpty() ? QString() : available.first().id);
     if (fallback && !dictionaryIds::has(id, dictionaryIds::folder))
-        return fallback->lookup(book, word);
+        return fallback->lookupAny(book, words, matchedIndex);
     if (!select(book, id, &error)) {
         result.error = error;
         return result;
     }
-    result = active->lookup(word);
+    result = firstDefinition(words, matchedIndex,
+                             [this](const QString &word) { return active->lookup(word); });
     result.dictionaryId = id;
     for (const auto &entry : entries)
         if (entry.id == id) {

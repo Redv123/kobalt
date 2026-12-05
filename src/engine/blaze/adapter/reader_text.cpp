@@ -2,6 +2,7 @@
 #include "column_view.h"
 #include "support/qt_compat.h"
 #include "engine_document.h"
+#include "lookup_context.h"
 #include "reader_source.h"
 #include "engine/engine_activity.h"
 #include <lvdocview.h>
@@ -1468,6 +1469,7 @@ TextRange EngineDocument::textRange(const QString &start, const QString &end, bo
             }
             result.context = sentence;
         }
+        addCjkLookupContext(a, result);
     }
     return result;
 }
