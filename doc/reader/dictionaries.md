@@ -4,7 +4,7 @@
 - Dictionary lookup accepts individual Han characters in Chinese and Japanese text, including vertical Japanese text.
   - Holding a single Chinese or Japanese character looks up the longest dictionary word that starts there, up to eight characters, then a compound that starts one character earlier, then the character itself. Ruby annotations are skipped. The selection grows to the word that was found.
   - Japanese lookup also tries dictionary forms of inflected verbs and adjectives, such as 食べる for 食べなかった. A selection that spans several tokens, or one made while highlighting, is looked up as selected.
-  - Each attempt is a dictionary lookup, so the number of attempts is bounded and the shortest words are always tried.
+  - The number of attempts is bounded, and the shortest words are always tried.
 - Hold a word in a definition until it is outlined, then release to look it up in the same sheet. Tap Back to return to the previous definition, with its page and word selection restored. The original book selection stays in place while you move between definitions.
 
 - If the page or text layout changes during a hold, Kobalt discards the old lookup target.
@@ -17,6 +17,7 @@
   - Kobo lookup uses Nickel's installed dictionaries, including dictionaries in `.kobo/custom-dict`. Standard and custom dictionaries remain separate choices when they share a language suffix.
   - Custom choices keep Nickel's custom label and are saved by file path, so installing or removing the standard dictionary does not change the selected custom dictionary.
   - Lookup uses the installed entry shown in the selector even when Nickel lists an uninstalled standard dictionary with the same language suffix. The Kobo reader does not start the download manager.
+  - Kobalt reads unencrypted dictionary archives itself and matches headwords exactly, so a lookup takes milliseconds and a longer CJK word is never confused with a nearby entry. Encrypted dictionaries, and words without an exact entry, go through Nickel, which first spends over a second switching its dictionary and then answers with the nearest entry.
 
 - Kobo also scans `.adds/kobalt/dictionaries` when a book opens.
   - Unpack matching `.ifo`, `.idx` and `.dict.dz` files there, with optional `.syn`, `LICENSE` and `ATTRIBUTION` files. Subfolders are supported. The supported format is StarDict 2.4.2 with `sametypesequence=h`. Valid dictionaries appear alongside Nickel dictionaries in the lookup selector.

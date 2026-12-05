@@ -36,11 +36,14 @@ bool matchesClassicEndField(T classic, quint64 extended)
 }
 
 // EPUB archives use one disk. ZIP64 may be present even when all values fit in ZIP32.
-inline bool readDirectory(QIODevice &source, Directory &result)
+// Publications allow 4096 members; Kobo dictionaries hold more than 10000 and
+// end with a 512-byte block after the archive, which `trailing` skips.
+inline bool readDirectory(QIODevice &source, Directory &result, quint64 maxEntries = 4096,
+                          qint64 trailing = 0)
 {
-    const qint64 length = source.size();
+    const qint64 length = source.size() - trailing;
     const auto start = qMax<qint64>(0, length - 65557 - 20);
-    if (source.isSequential() || length < 22 || !source.seek(start))
+    if (source.isSequential() || trailing < 0 || length < 22 || !source.seek(start))
         return false;
     const auto tail = source.read(length - start);
     int end = tail.size() - 22;
@@ -84,7 +87,7 @@ inline bool readDirectory(QIODevice &source, Directory &result)
     } else if (disk || centralDisk || diskCount != count) {
         return false;
     }
-    if (!count || count > 4096 || size > 4 * 1024 * 1024 || offset > boundary
+    if (!count || count > maxEntries || size > 4 * 1024 * 1024 || offset > boundary
         || size != boundary - offset || !source.seek(offset))
         return false;
     result.count = int(count);

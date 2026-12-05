@@ -74,7 +74,10 @@ struct ZipResourceIndex::Data
     bool hasIdentity = false;
 };
 
-ZipResourceIndex::ZipResourceIndex() = default;
+ZipResourceIndex::ZipResourceIndex(int maxEntries, qint64 trailing)
+    : maxEntries_(maxEntries), trailing_(trailing)
+{
+}
 ZipResourceIndex::~ZipResourceIndex() = default;
 
 bool ZipResourceIndex::prepare(QIODevice &source)
@@ -92,7 +95,7 @@ bool ZipResourceIndex::prepare(QIODevice &source)
         return false;
     }
     zip::Directory contents;
-    if (!zip::readDirectory(source, contents))
+    if (!zip::readDirectory(source, contents, quint64(maxEntries_), trailing_))
         return false;
     const auto &directory = contents.entries;
     const int count = contents.count;
