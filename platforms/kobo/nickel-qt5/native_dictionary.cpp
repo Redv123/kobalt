@@ -4,6 +4,7 @@
 #include "support/strings.h"
 #include "platforms/kobo/common/native_dictionary.h"
 #include "platforms/kobo/common/dictionary_selection.h"
+#include "dictionaries/cjk_lookup.h"
 #include "support/diagnostics.h"
 #include <QCoreApplication>
 #include <QApplication>
@@ -190,6 +191,14 @@ void NativeDictionary::definition(const QString &word, const QString &html, cons
 
 DictionaryResult NativeDictionary::lookup(const QString &book, const QString &word)
 {
+    return lookupAny(book, QStringList{ word });
+}
+
+DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringList &words,
+                                             int *matchedIndex)
+{
+    if (matchedIndex)
+        *matchedIndex = -1;
     DictionaryResult result;
     if (!available() || !data->usable) {
         result.error = strings::get("error.dictionary_lookup_is_unavailable_on_this_firmware");
@@ -199,12 +208,14 @@ DictionaryResult NativeDictionary::lookup(const QString &book, const QString &wo
         result.error = strings::get("error.dictionary_lookup_is_busy");
         return result;
     }
-    if (word.trimmed().isEmpty() || word.size() > 256) {
+    if (words.isEmpty() || words.first().trimmed().isEmpty() || words.first().size() > 256) {
         result.error = strings::get("error.select_a_word_to_look_up");
         return result;
     }
     QElapsedTimer timer;
     timer.start();
+    qint64 setupMs = 0, probeMs = 0;
+    int probes = 0, matched = -1;
     const auto &a = api();
     if (!data->parser)
         data->parser = a.parser();
@@ -286,12 +297,46 @@ DictionaryResult NativeDictionary::lookup(const QString &book, const QString &wo
             result.error = strings::get("error.dictionary_lookup_could_not_connect");
         } else {
             // DictionaryView::showWord skips NFKC for Japanese, then trims.
-            auto candidate =
-                    result.language == "ja" ? word : word.normalized(QString::NormalizationForm_KC);
-            candidate = a.find(provider.get(), candidate.trimmed());
-            pending = &result;
-            a.definition(provider.get(), candidate);
-            pending = nullptr;
+            // Probe candidates inside one parser session to avoid repeated
+            // initialization and restoration on Nickel's shared parser. Nickel
+            // answers a word it lacks with its nearest entry, so the entry
+            // decides which candidate matched, often from the first probe.
+            // Each probe costs hundreds of milliseconds, so few are made.
+            constexpr int probeLimit = 3;
+            const bool several = words.size() > 1;
+            setupMs = timer.elapsed();
+            DictionaryResult nearest;
+            for (int i = 0; i < words.size() && matched < 0 && probes < probeLimit; ++i) {
+                const auto trimmed = words[i].trimmed();
+                if (trimmed.isEmpty() || trimmed.size() > 256)
+                    continue;
+                const auto query = result.language == "ja"
+                        ? trimmed
+                        : trimmed.normalized(QString::NormalizationForm_KC);
+                const auto candidate = a.find(provider.get(), query);
+                ++probes;
+                pending = &result;
+                a.definition(provider.get(), candidate);
+                pending = nullptr;
+                if (!result.received || result.html.isEmpty())
+                    continue;
+                if (!several) {
+                    matched = i;
+                    break;
+                }
+                matched = definedCandidate(result.word, result.html, words, i);
+                if (matched < 0 && nearest.html.isEmpty())
+                    nearest = result;
+            }
+            if (matched < 0 && !nearest.html.isEmpty()) {
+                result.word = nearest.word;
+                result.html = nearest.html;
+                result.baseUrl = nearest.baseUrl;
+                result.received = true;
+            }
+            if (matchedIndex)
+                *matchedIndex = matched;
+            probeMs = timer.elapsed() - setupMs;
             result.source = a.source(parser);
             if (!result.received)
                 result.error = strings::get("error.dictionary_lookup_did_not_return_a_definition");
@@ -312,7 +357,12 @@ DictionaryResult NativeDictionary::lookup(const QString &book, const QString &wo
                kobalt::qt::object({ { "elapsed_ms", double(result.elapsedMs) },
                                     { "received", result.received },
                                     { "restored", result.restored },
-                                    { "failed", !result.error.isEmpty() } }));
+                                    { "failed", !result.error.isEmpty() },
+                                    { "candidates", int(words.size()) },
+                                    { "probes", probes },
+                                    { "matched", matched },
+                                    { "setup_ms", double(setupMs) },
+                                    { "probe_ms", double(probeMs) } }));
     return result;
 }
 #ifndef KOBALT_READER_HARDWARE

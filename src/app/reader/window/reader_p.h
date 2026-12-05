@@ -344,6 +344,8 @@ private:
         bool loadingEdges = false;
         // The menu started this adjustment without a pointer drag.
         bool pageAction = false;
+        // A lookup hold has moved beyond the held word and now extends the selection.
+        bool extending = false;
         // The page turn that this press asked for: -1, 1 or 0 for none.
         int turn = 0;
         kobalt::AnnotationPageEdges edges;
@@ -357,7 +359,7 @@ private:
         void begin(Boundary pressed, QPoint at)
         {
             phase = Phase::Active;
-            requestPending = released = loadingEdges = pageAction = false;
+            requestPending = released = loadingEdges = pageAction = extending = false;
             boundary = pressed;
             handle = movesEnd();
             turn = 0;
@@ -946,6 +948,8 @@ private:
     void dismissLookup(bool keepGesture = false);
     void dismissDictionary();
     void lookupSelection();
+    // Moves the selection to the dictionary word a CJK lookup matched.
+    void selectLookupWord(const QString &start, const QString &end, quint64 epoch);
     void showDictionaryVisit(bool record = true);
     void restoreBrowserLookup();
     QRect readingCardArea() const;

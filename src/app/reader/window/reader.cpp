@@ -14,6 +14,7 @@
 #include "ui/dialogs/modals.h"
 #include "ui/style/theme.h"
 #include "reader_p.h"
+#include "dictionaries/cjk_lookup.h"
 #include "support/qt_compat.h"
 #include "support/percentage_text.h"
 #include "ui/input/input.h"
@@ -2414,20 +2415,31 @@ void Reader::lookupSelection()
                 guard->lookupVertical = geometry.vertical;
                 guard->lookupBounds = bounds.translated(
                         guard->page->mapTo(guard, QPoint(0, guard->page->topHeight())));
-                const auto result = guard->dictionary->lookup(guard->book->identity(), query);
+                const auto &endpoints = guard->annotationDraft->endpoints();
+                // A single pressed token may grow into a longer CJK dictionary word.
+                const bool expand = !guard->annotationMode
+                        && endpoints.start.start == endpoints.end.start
+                        && endpoints.start.end == endpoints.end.end;
+                const auto lookup = lookupSelectionText(
+                        *guard->dictionary, guard->book->identity(), range,
+                        guard->session->state().value("language").toString(), expand);
+                const auto &result = lookup.result;
                 if (!guard || guard->lookupEpoch != epoch || guard->lifecycleHidden)
                     return;
                 timing.stage("lookup");
                 timing.field("chars", result.html.size());
+                timing.field("candidates", lookup.candidates);
                 guard->dictionaryHistory.clear();
-                guard->dictionaryVisit = { query, result };
+                guard->dictionaryVisit = { lookup.query, result };
                 guard->lookupContext = range.context;
-                guard->lookupPosition = range.start;
+                guard->lookupPosition = lookup.position;
                 guard->showDictionaryVisit();
                 timing.finish(guard->dictionaryPanel);
                 guard->syncAnnotationControls();
                 guard->updateOrientationBlock();
                 guard->updateLinkReturn();
+                if (!lookup.expandedStart.isEmpty())
+                    guard->selectLookupWord(lookup.expandedStart, lookup.expandedEnd, epoch);
             },
             true);
 }

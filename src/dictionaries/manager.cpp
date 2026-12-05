@@ -373,6 +373,16 @@ bool DictionaryManager::select(const QString &book, const QString &id, QString *
 
 DictionaryResult DictionaryManager::lookup(const QString &book, const QString &word)
 {
+    return lookupAny(book, QStringList{ word });
+}
+
+DictionaryResult DictionaryManager::lookupAny(const QString &book, const QStringList &words,
+                                              int *matchedIndex)
+{
+    if (matchedIndex)
+        *matchedIndex = -1;
+    if (words.isEmpty())
+        return {};
     const auto available = choices();
     auto id = data->selected.value(book);
     bool present = false;
@@ -385,16 +395,16 @@ DictionaryResult DictionaryManager::lookup(const QString &book, const QString &w
             id = available.first().id;
     }
     if (id.isEmpty())
-        return data->fallback->lookup(book, word);
+        return data->fallback->lookupAny(book, words, matchedIndex);
     QString error;
     if (!dictionaryIds::has(id, dictionaryIds::downloaded)) {
         if (!data->fallback->select(book, id, &error)) {
             DictionaryResult result;
-            result.word = word;
+            result.word = words.first();
             result.error = error;
             return result;
         }
-        auto result = data->fallback->lookup(book, word);
+        auto result = data->fallback->lookupAny(book, words, matchedIndex);
         result.dictionaryId = id;
         if (result.dictionary.isEmpty())
             for (const auto &choice : available)
@@ -409,14 +419,16 @@ DictionaryResult DictionaryManager::lookup(const QString &book, const QString &w
         auto active = std::make_unique<StarDict>();
         if (!active->open(folder(data->root, pair), pair, &error)) {
             DictionaryResult result;
-            result.word = word;
+            result.word = words.first();
             result.error = error;
             return result;
         }
         data->active = std::move(active);
         data->activeId = pair;
     }
-    auto result = data->active->lookup(word);
+    auto result = firstDefinition(words, matchedIndex, [this](const QString &word) {
+        return data->active->lookup(word);
+    });
     result.dictionaryId = id;
     for (const auto &entry : catalog())
         if (entry.id == pair) {

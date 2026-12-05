@@ -145,6 +145,11 @@ struct SearchBatch
 
 struct TextRange
 {
+    struct LookupChar
+    {
+        QString text, start, end;
+    };
+
     QString start, end, text;
     QString chosenEnd = {};
     QString chosenStart = {};
@@ -152,6 +157,11 @@ struct TextRange
     bool sentenceEndPolicy = false;
     // The sentence around the range, when asked for.
     QString context = {};
+    // For a short CJK range read with context: up to 8 base-text characters
+    // from its start, skipping ruby annotations unless it starts in one, and
+    // the CJK character before it. Dictionary lookup tries longer words.
+    QVector<LookupChar> lookupForward = {};
+    LookupChar lookupPrefix = {};
 };
 
 struct WordSelection
