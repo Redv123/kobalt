@@ -5929,30 +5929,49 @@ private slots:
         const QVector<HighlightGeometry> blue{ { lines, "blue" } };
         const QVector<HighlightGeometry> pink{ { lines.mid(0, 3), "pink" },
                                                { lines.mid(3), "green" } };
-        const QVector<std::function<void()>> changes{
-            [&] { page.annotate(lines.mid(0, 2), {}, lines.mid(3)); },
-            [&] { page.annotate(lines, {}); },
-            [&] { page.annotate({}, lines); },
-            [&] { page.setSavedHighlights(blue); },
-            [&] { page.setSavedHighlights(pink); },
-            [&] { page.annotate(lines.mid(1, 4), lines); },
-            [&] { page.annotate({}, lines); },
-            [&] {
-                page.setSavedHighlights({});
-                page.annotate({}, {});
-            }
+        // Each change and the first and last line it must repaint. A change
+        // of the draft alone repaints only the lines it adds or removes.
+        const QVector<QPair<std::function<void()>, QPair<int, int>>> changes{
+            { [&] { page.annotate(lines.mid(0, 2), {}, lines.mid(3)); }, { 0, 5 } },
+            { [&] { page.annotate(lines, {}); }, { 0, 5 } },
+            { [&] { page.annotate({}, lines); }, { 0, 5 } },
+            { [&] { page.setSavedHighlights(blue); }, { 0, 5 } },
+            { [&] { page.setSavedHighlights(pink); }, { 0, 5 } },
+            { [&] { page.annotate(lines.mid(1, 4), lines); }, { 1, 4 } },
+            { [&] { page.annotate({}, lines); }, { 1, 4 } },
+            { [&] {
+                 page.setSavedHighlights({});
+                 page.annotate({}, {});
+             },
+              { 0, 5 } }
         };
         for (const auto &change : changes) {
             paints.count = 0;
             paints.painted = {};
-            change();
+            change.first();
             QTRY_VERIFY(paints.count > 0);
             QCOMPARE(paints.count, 1);
             QCOMPARE(paints.painted.rectCount(), 1);
             QVERIFY(paints.painted.boundingRect().width() < page.width());
-            QVERIFY(paints.painted.contains(lines.first().translated(0, page.topHeight())));
-            QVERIFY(paints.painted.contains(lines.last().translated(0, page.topHeight())));
+            QVERIFY(paints.painted.contains(
+                    lines[change.second.first].translated(0, page.topHeight())));
+            QVERIFY(paints.painted.contains(
+                    lines[change.second.second].translated(0, page.topHeight())));
         }
+        // A drag step that extends the draft by a line repaints that line,
+        // not the whole selection.
+        page.annotate(lines.mid(0, 4), {});
+        QTRY_VERIFY(paints.count > 0);
+        QCoreApplication::processEvents();
+        paints.count = 0;
+        paints.painted = {};
+        page.annotate(lines.mid(0, 5), {});
+        QTRY_VERIFY(paints.count > 0);
+        QVERIFY(paints.painted.contains(lines[4].translated(0, page.topHeight())));
+        QVERIFY(!paints.painted.intersects(lines[0].translated(0, page.topHeight())));
+        page.annotate({}, {});
+        QTRY_VERIFY(paints.count > 0);
+        QCoreApplication::processEvents();
         paints.count = 0;
         page.annotate({}, {});
         page.setSavedHighlights({});

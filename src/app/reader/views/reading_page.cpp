@@ -605,20 +605,37 @@ void ReadingPage::annotate(const QVector<QRect> &draft, const QVector<QRect> &sa
         && annotationVertical == vertical) {
         return;
     }
+    const auto margin = [](const QRect &rect) {
+        return rect.adjusted(-ui::px(6), -ui::px(6), ui::px(6), ui::px(6));
+    };
     QRegion dirty;
-    for (const auto &set :
-         { draftAnnotations, savedAnnotations, candidateAnnotations, draft, saved, candidate }) {
-        for (const auto &rect : set) {
-            dirty += rect.adjusted(-ui::px(6), -ui::px(6), ui::px(6), ui::px(6));
-        }
-    }
+    const auto previousContour = draftContour;
     if (draftAnnotations != draft || annotationVertical != vertical) {
         draftContour = annotationContour(draft, vertical);
         draftOutline = {};
         draftOutline.addRegion(draftContour);
         draftOutline = draftOutline.simplified();
     }
-    dirty += draftContour;
+    if (savedAnnotations == saved && candidateAnnotations == candidate
+        && annotationVertical == vertical) {
+        // A drag step moves only the draft, usually by a few characters at
+        // one end. Repaint what changed, with room for the outline, rather
+        // than both selections: across columns their bounds cover the page.
+        QRegion before, after;
+        for (const auto &rect : draftAnnotations)
+            before += rect;
+        for (const auto &rect : draft)
+            after += rect;
+        for (const auto &rect : (before.xored(after) | previousContour.xored(draftContour)).rects())
+            dirty += margin(rect);
+    } else {
+        for (const auto &set :
+             { draftAnnotations, savedAnnotations, candidateAnnotations, draft, saved, candidate }) {
+            for (const auto &rect : set)
+                dirty += margin(rect);
+        }
+        dirty += previousContour | draftContour;
+    }
     draftAnnotations = draft;
     savedAnnotations = saved;
     if (saved.isEmpty()) {
