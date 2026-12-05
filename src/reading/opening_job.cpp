@@ -416,14 +416,18 @@ void logOpeningPhases(const OpeningJob &job, const OpeningState &state)
                      { "saved_matches", state.savedMatches } });
     const bool cached = !state.retainedHit && outcome.ready() && job.engine->openedFromCache();
     const bool reused = cached && state.frame.resources.value("model_layout_reused").toBool();
-    diagnostic("opening-phases",
-               { { "directory_ms", double(state.directoryMs) },
-                 { "hash_ms", double(state.hashMs) },
-                 { "model_load_ms", double(state.modelMs) },
-                 { "capture", state.captureTimes },
-                 { "retained_book_hit", state.retainedHit },
-                 { "document_cache_hit", cached },
-                 { "layout_reused", reused } });
+    QJsonObject phases;
+    phases["directory_ms"] = double(state.directoryMs);
+    phases["hash_ms"] = double(state.hashMs);
+    phases["model_load_ms"] = double(state.modelMs);
+    phases["capture"] = state.captureTimes;
+    phases["retained_book_hit"] = state.retainedHit;
+    // A chapter opening never reads the parsed-book cache: Hybrid tries it
+    // later for the whole book (`full-document-ready`).
+    if (!outcome.ready() || !job.engine->partOfBook())
+        phases["document_cache_hit"] = cached;
+    phases["layout_reused"] = reused;
+    diagnostic("opening-phases", phases);
     diagnostic("open-end",
                { { "elapsed_ms", state.timer.nsecsElapsed() / 1e6 },
                  { "failed", !outcome.ready() },
