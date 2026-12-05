@@ -218,6 +218,21 @@ int main(int argc, char **argv)
     require(!decodeDictHtmlAliases(encoded, key + "0", &decoded) && decoded.isEmpty()
                     && !decodeDictHtmlAliases(encoded.left(encoded.size() - 1), key, &decoded),
             "Saved aliases of another archive or a cut-off file were accepted");
+    // FAT keeps local time without a zone, so a Kobo can move the time of an
+    // unchanged archive by whole hours.
+    const auto keyFields = key.split(' ');
+    const auto movedKey = [&](qint64 minutes) {
+        return keyFields.at(0) + ' '
+                + QByteArray::number(keyFields.at(1).toLongLong() + minutes * 60 * 1000);
+    };
+    require(keyFields.size() == 2 && decodeDictHtmlAliases(encoded, movedKey(2 * 60), &decoded)
+                    && decoded == aliases
+                    && decodeDictHtmlAliases(encoded, movedKey(-60), &decoded),
+            "Saved aliases were rejected after the archive time moved by whole hours");
+    require(!decodeDictHtmlAliases(encoded, movedKey(30), &decoded)
+                    && !decodeDictHtmlAliases(encoded, movedKey(27 * 60), &decoded)
+                    && !decodeDictHtmlAliases(encoded, '1' + movedKey(60), &decoded),
+            "Saved aliases were accepted for another time or size");
 
     // The background load scans once, saves, and later reads the saved list.
     const auto cache = temp.filePath("cache/dictionary-aliases");

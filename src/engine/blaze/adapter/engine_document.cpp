@@ -3,6 +3,7 @@
 #include <cmath>
 #include "render/image_damage.h"
 #include "support/diagnostics.h"
+#include "support/file_time.h"
 #include "support/qt_compat.h"
 #include "support/strings.h"
 #include "engine_document.h"
@@ -677,11 +678,13 @@ QString EngineDocument::layoutFontDigest() const
             // Fonts state resets when the last document closes, so this runs for
             // every book that opens. Hashing the contents of sideloaded fonts took
             // about 30 seconds for 478 MB of them on a Kobo. A replaced file gets
-            // another size or modification time.
+            // another size or modification time. The time counts only within
+            // its hour, because FAT times move by whole hours.
             const QFileInfo file(path);
-            digest = (path + '\n' + QString::number(file.size()) + '\n'
-                      + QString::number(file.lastModified().toMSecsSinceEpoch()))
-                             .toUtf8();
+            digest =
+                    (path + '\n' + QString::number(file.size()) + '\n'
+                     + QString::number(fileTimeWithinHour(file.lastModified().toMSecsSinceEpoch())))
+                            .toUtf8();
         }
         catalog.addData(digest + '\n');
     }

@@ -1,4 +1,5 @@
 #include "stardict.h"
+#include "support/file_time.h"
 #include "support/main_thread.h"
 #include "storage/reader_storage.h"
 #include "support/strings.h"
@@ -422,6 +423,33 @@ DictionaryResult StarDict::lookup(const QString &word)
     return result;
 }
 
+namespace {
+// Each line holds a file's size and modification time. Sizes are equal and
+// times match under FileTimeMatch.
+bool sameFingerprint(const QByteArray &kept, const QByteArray &current)
+{
+    if (kept == current)
+        return true;
+    const auto before = kept.split('\n'), after = current.split('\n');
+    if (before.size() != after.size())
+        return false;
+    FileTimeMatch times;
+    for (int i = 0; i < before.size(); ++i) {
+        const auto keptFields = before.at(i).split(':'), currentFields = after.at(i).split(':');
+        if (keptFields.size() != currentFields.size() || keptFields.at(0) != currentFields.at(0))
+            return false;
+        if (keptFields.size() == 1)
+            continue;
+        bool valid = false, validAfter = false;
+        const qint64 keptTime = keptFields.at(1).toLongLong(&valid);
+        const qint64 currentTime = currentFields.at(1).toLongLong(&validAfter);
+        if (keptFields.size() != 2 || !valid || !validAfter || !times.same(keptTime, currentTime))
+            return false;
+    }
+    return true;
+}
+} // namespace
+
 void FolderDictionaries::prepare(const QString &directory, const std::function<bool()> &cancelled)
 {
     mainthread::BlockingOperation operation("dictionary-index-write");
@@ -442,7 +470,7 @@ void FolderDictionaries::prepare(const QString &directory, const std::function<b
                     + QByteArray::number(source.lastModified().toMSecsSinceEpoch()) + '\n';
         }
         QFile previous(marker);
-        if (previous.open(QIODevice::ReadOnly) && previous.readAll() == fingerprint
+        if (previous.open(QIODevice::ReadOnly) && sameFingerprint(previous.readAll(), fingerprint)
             && QFile::exists(prefix + ".idx.kobalt")
             && (!QFile::exists(prefix + ".syn") || QFile::exists(prefix + ".syn.kobalt")))
             continue;

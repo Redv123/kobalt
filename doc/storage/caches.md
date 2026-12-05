@@ -2,6 +2,8 @@
 
 Caches hold no reading data. Kobalt can always rebuild them, and rebuilding never touches settings, bookmarks, annotations or reading history. Never put saved data in a cache directory.
 
+FAT stores modification times as local time without a zone. On a Kobo, every file on user storage moved by whole hours after waking or a USB session although none changed. A cache that checks a file's modification time therefore accepts a time that moved by a whole number of hours, at most 26, the widest gap between two zones. When one check covers several files, they must all move by the same hours. A key kept as a digest, which cannot compare times, uses only the time within its hour. `src/support/file_time.h` holds both rules.
+
 ## Blaze parsed books
 
 - On Kobo, Blaze keeps parsed books in `.cache/` in Hybrid and Accurate modes.
@@ -87,7 +89,7 @@ Older parsed caches add the optional page-note markers for labeled Gutenberg not
 - It holds the same display metadata and token, the viewport size, and the cover's path, size and modification time.
 - Saving checks the cover again without decoding it. If the cover is missing at save time, the PNG is saved instead.
 - Loading checks the cover again, limits it to 20 MiB and 4,194,304 pixels, fits it to the saved viewport and flattens transparency on white.
-- A present reference wins over a PNG. A missing, changed or damaged reference shows Kobo's built-in screen, never an older PNG.
+- A present reference wins over a PNG. A missing, changed or damaged reference shows Kobo's built-in screen, never an older PNG. A cover time that moved by whole hours still matches.
 - Saving either form deletes the other.
 
 Both forms:
@@ -110,7 +112,7 @@ Both forms:
 - The file name is the SHA-1 of the archive path, with the `.aliases` extension. Kobo does not import that extension.
 - It is UTF-8 text: the line `kobalt-dicthtml-aliases 1`, the archive's size and modification time, then one tab-separated line per headword. About 150 KiB for a large Japanese dictionary.
 - The first CJK lookup in an archive without a matching file starts a scan of every group on an idle-priority worker. Lookups of other words never start one, because only Japanese dictionaries are known to file spellings this way. The worker writes the file atomically. Until the aliases load, those headwords are not found.
-- A file for another archive size or modification time, another format line or a cut-off list counts as a miss, and the archive is scanned again.
+- A file for another archive size or modification time, another format line or a cut-off list counts as a miss, and the archive is scanned again. A time that moved by whole hours still matches.
 - An interrupted or encrypted scan writes nothing.
 
 `cache/previews/` holds the preview tiles of the All presets grid and Text for new books.

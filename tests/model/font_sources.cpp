@@ -192,6 +192,14 @@ int main(int argc, char **argv)
                     && file.setFileTime(time, QFileDevice::FileModificationTime);
         };
         const auto one = sideloads.filePath("one.ttf"), two = deviceFonts.filePath("two.ttf");
+        // Style samples keep these versions in a stored key.
+        const auto versions = [&] {
+            QByteArray all;
+            for (const auto &font : discoverReadingFonts(restarted.sources))
+                all += font.directoryFileVersions;
+            return all;
+        };
+        const auto keptVersions = versions();
         int shift = 0;
         expect(fontDiscoveryStampsMatch(kept, kept, &shift) && shift == 0,
                "an unchanged stamp matches");
@@ -200,12 +208,18 @@ int main(int argc, char **argv)
         expect(fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources), &shift)
                        && shift == 2,
                "files moved together by whole hours keep the discovery");
+        expect(!keptVersions.isEmpty() && versions() == keptVersions,
+               "file versions for style samples ignore whole-hour moves");
         expect(move(two, 3600)
                        && !fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources)),
                "files moved by different hours repeat discovery");
         expect(move(two, -3600 - 90 * 60) && move(one, -2 * 3600)
                        && !fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources)),
                "a time moved by part of an hour repeats discovery");
+        // `two` is half an hour later than kept; this makes it 27 hours.
+        expect(move(two, 30 * 60 + 26 * 3600)
+                       && !fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources)),
+               "a time moved by more than any zone difference repeats discovery");
         expect(!fontDiscoveryStampsMatch({}, kept), "an empty stamp never matches");
     }
     inputs.sources.sideloadDirectories = QStringList{ kfDirectory };

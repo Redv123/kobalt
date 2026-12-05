@@ -21,7 +21,7 @@
 
 - Kobo also scans `.adds/kobalt/dictionaries` when a book opens.
   - Unpack matching `.ifo`, `.idx` and `.dict.dz` files there, with optional `.syn`, `LICENSE` and `ATTRIBUTION` files. Subfolders are supported. The supported format is StarDict 2.4.2 with `sametypesequence=h`. Valid dictionaries appear alongside Nickel dictionaries in the lookup selector.
-  - Close and reopen the book after adding, replacing or removing files. Kobalt writes derived indexes beside the dictionary files and refreshes them when file sizes or modification times change. Invalid dictionaries are omitted. No folder setting or download is required.
+  - Close and reopen the book after adding, replacing or removing files. Kobalt writes derived indexes beside the dictionary files and refreshes them when file sizes or modification times change. Times that all moved by the same whole number of hours, as Kobo storage shows after waking or a USB session, count as unchanged. Invalid dictionaries are omitted. No folder setting or download is required.
 
 - PocketBook scans `applications/kobalt/profile/dictionaries/` when a book opens. Use the same StarDict files as on Kobo. Installed dictionaries work offline. For catalogue downloads, PocketBook opens its Wi-Fi prompt when a connection is needed.
 
