@@ -377,6 +377,11 @@ int main(int argc, char **argv)
         expect(setTime(stamp), "restore the recorded modification time");
         AssetBundle trusted(root, "asset-test", AssetBundle::Verification::Explicit);
         expect(trusted.verify(), "an unchanged size and time skip the hash");
+        // FAT keeps local time without a zone, so a Kobo can move the times
+        // of unchanged files by whole hours. Such a time still skips the hash.
+        expect(setTime(stamp + 2 * 3600), "move the modification time by two hours");
+        AssetBundle moved(root, "asset-test", AssetBundle::Verification::Explicit);
+        expect(moved.verify(), "a time moved by whole hours skips the hash");
         // A changed time makes the next check hash the file again.
         expect(setTime(stamp + 60), "change the modification time");
         AssetBundle rehashed(root, "asset-test", AssetBundle::Verification::Explicit);

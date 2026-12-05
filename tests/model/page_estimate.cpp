@@ -18,6 +18,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -3824,6 +3825,15 @@ int main(int argc, char **argv)
         };
         const auto before = layout();
         require(layout() == before, "Reopening with the same font changed the layout key");
+        // FAT keeps local time without a zone, so a Kobo can move the time of
+        // an unchanged font by whole hours.
+        QFile moved(path);
+        require(moved.open(QIODevice::ReadWrite)
+                        && moved.setFileTime(QFileInfo(path).lastModified().addSecs(3 * 3600),
+                                             QFileDevice::FileModificationTime),
+                "Cannot move the estimate test font time");
+        moved.close();
+        require(layout() == before, "A font time moved by whole hours changed the layout key");
         QFile font(path);
         require(font.open(QIODevice::Append) && font.write("x", 1) == 1,
                 "Cannot change the estimate test font");

@@ -130,6 +130,23 @@ int main(int argc, char **argv)
     require(kobalt::storage::readSleepSnapshot(path, "cover-token", snapshot.mode).image.isNull(),
             "future reference version rejected");
     rewrite(original);
+    // FAT keeps local time without a zone, so a Kobo can move the time of an
+    // unchanged cover by whole hours.
+    const auto moveCover = [&](qint64 seconds) {
+        QFile file(coverPath);
+        const auto time = QFileInfo(file).lastModified().addSecs(seconds);
+        return file.open(QIODevice::ReadWrite)
+                && file.setFileTime(time, QFileDevice::FileModificationTime);
+    };
+    require(moveCover(2 * 3600)
+                    && kobalt::storage::readSleepSnapshot(path, "cover-token", snapshot.mode).image
+                            == snapshot.image,
+            "cover time moved by whole hours kept the reference");
+    require(moveCover(30 * 60)
+                    && kobalt::storage::readSleepSnapshot(path, "cover-token", snapshot.mode)
+                               .image.isNull(),
+            "cover time moved by part of an hour rejected");
+    require(moveCover(-(2 * 3600 + 30 * 60)), "restore the cover time");
     QFile changed(coverPath);
     require(changed.open(QIODevice::Append) && changed.write("changed") == 7,
             "change cover fixture");

@@ -7,6 +7,7 @@
 #include <QNetworkReply>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QThread>
 #include <atomic>
@@ -609,6 +610,28 @@ int main(int argc, char **argv)
         require(QFile::remove(folder + "/phrase.idx.kobalt"), "Remove derived index");
         FolderDictionaries::prepare(folder);
         require(QFile::exists(folder + "/phrase.idx.kobalt"), "Missing index is rebuilt");
+        // FAT keeps local time without a zone, so a Kobo can move the times of
+        // unchanged files by whole hours. Only a rebuild rewrites the marker.
+        const auto marker = [&] {
+            QFile file(ready);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto move = [&](const QString &suffix, qint64 seconds) {
+            QFile file(folder + "/phrase" + suffix);
+            const auto time = QFileInfo(file).lastModified().addSecs(seconds);
+            return file.open(QIODevice::ReadWrite)
+                    && file.setFileTime(time, QFileDevice::FileModificationTime);
+        };
+        const auto prepared = marker();
+        require(!prepared.isEmpty() && move(".ifo", 2 * 3600) && move(".idx", 2 * 3600)
+                        && move(".dict.dz", 2 * 3600),
+                "Move dictionary times by two hours");
+        FolderDictionaries::prepare(folder);
+        require(marker() == prepared, "Times moved together by whole hours rebuilt the index");
+        require(move(".idx", 30 * 60), "Move the index time by half an hour");
+        FolderDictionaries::prepare(folder);
+        require(!marker().isEmpty() && marker() != prepared,
+                "A time moved by part of an hour kept the old index");
         QByteArray replacementIndex("ice creams\0", 11);
         be32(replacementIndex, 0);
         be32(replacementIndex, definition.size());
