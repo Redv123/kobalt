@@ -1,5 +1,6 @@
 #include "dictionaries/kobo_dicthtml.h"
 #include "publication/zip_resource.h"
+#include "support/file_time.h"
 #include "support/qt_compat.h"
 #include "support/main_thread.h"
 #include <QCryptographicHash>
@@ -401,6 +402,20 @@ QByteArray dictHtmlArchiveKey(const QString &path)
 
 namespace {
 const QByteArray aliasFormat = QByteArrayLiteral("kobalt-dicthtml-aliases 1");
+
+// The same size, and a time that matches under FileTimeMatch.
+bool sameArchiveKey(const QByteArray &kept, const QByteArray &current)
+{
+    if (kept == current)
+        return true;
+    const auto before = kept.split(' '), after = current.split(' ');
+    if (before.size() != 2 || after.size() != 2 || before.at(0) != after.at(0))
+        return false;
+    bool valid = false, validAfter = false;
+    const qint64 keptTime = before.at(1).toLongLong(&valid);
+    const qint64 currentTime = after.at(1).toLongLong(&validAfter);
+    return valid && validAfter && sameFileTime(keptTime, currentTime);
+}
 } // namespace
 
 QByteArray encodeDictHtmlAliases(const DictHtmlAliases &aliases, const QByteArray &key)
@@ -418,7 +433,7 @@ bool decodeDictHtmlAliases(const QByteArray &bytes, const QByteArray &key, DictH
     aliases->clear();
     const auto lines = bytes.split('\n');
     // Every encoded list ends with a newline, so a cut-off one is rejected.
-    if (lines.size() < 3 || lines.at(0) != aliasFormat || lines.at(1) != key
+    if (lines.size() < 3 || lines.at(0) != aliasFormat || !sameArchiveKey(lines.at(1), key)
         || !lines.at(lines.size() - 1).isEmpty())
         return false;
     DictHtmlAliases parsed;

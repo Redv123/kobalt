@@ -60,7 +60,8 @@ DictHtmlAliases scanDictHtmlAliases(const QString &path, const std::function<boo
 // Empty when the file is missing.
 QByteArray dictHtmlArchiveKey(const QString &path);
 QByteArray encodeDictHtmlAliases(const DictHtmlAliases &aliases, const QByteArray &key);
-// False for another format, another archive key or damaged data.
+// False for another format, another archive key or damaged data. A key whose
+// time moved by whole hours still matches, as FileTimeMatch describes.
 bool decodeDictHtmlAliases(const QByteArray &bytes, const QByteArray &key,
                            DictHtmlAliases *aliases);
 

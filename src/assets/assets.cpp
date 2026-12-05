@@ -2,6 +2,7 @@
 #include "support/main_thread.h"
 #include "assets.h"
 #include "storage/reader_storage.h"
+#include "support/file_time.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -281,13 +282,15 @@ bool AssetBundle::verifyFiles(const std::function<bool()> &current) const
         return false;
     auto &checked = data->checked;
     bool unchanged = !checked.isEmpty();
+    FileTimeMatch checkedTimes;
     QElapsedTimer recheck;
     if (unchanged && diagnosticsActive())
         recheck.start();
     for (const auto &entry : checked) {
         const QFileInfo file(entry.path);
         if (!regularMember(data->root, file) || file.size() != entry.size
-            || file.lastModified() != entry.modified) {
+            || !checkedTimes.same(entry.modified.toMSecsSinceEpoch(),
+                                  file.lastModified().toMSecsSinceEpoch())) {
             unchanged = false;
             break;
         }
@@ -346,6 +349,9 @@ bool AssetBundle::verifyFiles(const std::function<bool()> &current) const
     std::future<Check> pending;
     QString pendingName;
     Entry pendingAsset{};
+    // The record keeps the times it saw. Times that moved together by whole
+    // hours skip the hash and leave the record unchanged.
+    FileTimeMatch recordedTimes;
     for (const auto &value : entries) {
         // USB can revoke the storage while a cold check hashes the fonts. The
         // main thread then waits for this check, so stop at the next file or
@@ -371,8 +377,8 @@ bool AssetBundle::verifyFiles(const std::function<bool()> &current) const
         const auto known = previous.value(name).toObject();
         if (info.size() == size && known.value("sha256").toString().toLatin1() == hash
             && qint64(known.value("size").toDouble(-1)) == size
-            && qint64(known.value("modified_ms").toDouble(-1))
-                    == info.lastModified().toMSecsSinceEpoch()) {
+            && recordedTimes.same(qint64(known.value("modified_ms").toDouble(-1)),
+                                  info.lastModified().toMSecsSinceEpoch())) {
             verified.append({ path, size, info.lastModified(), hash });
             record[name] = known;
             continue;

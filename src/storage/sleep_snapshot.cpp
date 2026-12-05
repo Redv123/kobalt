@@ -1,5 +1,6 @@
 #include "sleep_snapshot.h"
 #include "render/sleep_paint.h"
+#include "support/file_time.h"
 #include "support/main_thread.h"
 #include "support/qt_compat.h"
 #include <QCoreApplication>
@@ -469,7 +470,7 @@ bool currentSleepCover(const sleep::Snapshot &snapshot)
     return snapshot.mode == sleep::Mode::Cover && !snapshot.dimPage && !snapshot.coverPath.isEmpty()
             && source.isAbsolute() && source.isFile() && snapshot.coverBytes > 0
             && snapshot.coverBytes <= maxBytes && source.size() == snapshot.coverBytes
-            && source.lastModified().toMSecsSinceEpoch() == snapshot.coverModified;
+            && sameFileTime(snapshot.coverModified, source.lastModified().toMSecsSinceEpoch());
 }
 
 bool configureSleepSnapshotCodec(QImageWriter &writer, bool supportsCompression,

@@ -31,6 +31,8 @@ bool sleepSnapshotWorkPending();
 void afterSleepSnapshotWork(std::function<void()> ready);
 // Only for a synchronous storage handoff or a sleep screen that needs the result.
 void finishSleepSnapshotWork();
+// Whether the cover keeps its saved size and modification time. A time that
+// moved by whole hours matches, as FileTimeMatch describes.
 bool currentSleepCover(const sleep::Snapshot &);
 // Capability arguments let native checks exercise the older PNG quality API.
 bool configureSleepSnapshotCodec(QImageWriter &, bool supportsCompression, bool supportsQuality,
