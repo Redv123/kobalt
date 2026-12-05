@@ -31,6 +31,39 @@ namespace metrics = ui::metrics;
 namespace chrome = ui::metrics::chrome;
 
 namespace {
+// Qt ignores CSS sizes on images, so em sizes become width and height
+// attributes. Japanese dictionaries size their symbol images 1em square.
+QString sizeEmImages(const QString &html, int em)
+{
+    static const QRegularExpression image("<img\\b[^>]*>",
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression length(
+            "(?<![-\\w])(width|height)\\s*:\\s*([0-9]*\\.?[0-9]+)em\\b",
+            QRegularExpression::CaseInsensitiveOption);
+    QString out;
+    int last = 0;
+    auto images = image.globalMatch(html);
+    while (images.hasNext()) {
+        const auto match = images.next();
+        auto tag = match.captured();
+        QString attributes;
+        auto lengths = length.globalMatch(tag);
+        while (lengths.hasNext()) {
+            const auto size = lengths.next();
+            const auto name = size.captured(1).toLower();
+            if (tag.contains(QRegularExpression("\\s" + name + "\\s*=",
+                                                QRegularExpression::CaseInsensitiveOption)))
+                continue;
+            attributes += QString(" %1=\"%2\"")
+                                  .arg(name)
+                                  .arg(qMax(1, qRound(size.captured(2).toDouble() * em)));
+        }
+        out += html.mid(last, match.capturedStart() - last) + tag.insert(4, attributes);
+        last = match.capturedEnd();
+    }
+    return last ? out + html.mid(last) : html;
+}
+
 QString attributionColor(const QWidget *widget)
 {
     const auto ink = ui::themeColors(widget).ink;
@@ -298,7 +331,7 @@ void DictionaryPanel::relayoutCard()
     arrange();
 }
 
-QString DictionaryPanel::formatDefinition(const QString &html)
+QString DictionaryPanel::formatDefinition(const QString &html, int emPixels)
 {
     const QRegularExpression boundary("</w\\s*>", QRegularExpression::CaseInsensitiveOption);
     if (!html.contains(boundary))
@@ -320,6 +353,8 @@ QString DictionaryPanel::formatDefinition(const QString &html)
         entry.replace(QRegularExpression("(</(?:ol|ul)>)\\s*</p>",
                                          QRegularExpression::CaseInsensitiveOption),
                       "\\1");
+        if (emPixels > 0)
+            entry = sizeEmImages(entry, emPixels);
         entries.append("<p>" + entry);
     }
     return entries.join(QString());
@@ -376,7 +411,7 @@ void DictionaryPanel::open(const QString &word, const DictionaryResult &result,
     const auto note = QString("font-size:%1px;color:%2;")
                               .arg(int(chrome::descriptionText))
                               .arg(ui::noteColor(this).name());
-    QString html = formatDefinition(result.html);
+    QString html = formatDefinition(result.html, text->textFont().pixelSize());
     hasDefinition = result.received && result.error.isEmpty() && !html.trimmed().isEmpty();
     // The adapter reports a word without an entry as an error. Name the word instead.
     const bool missing = result.received && result.restored && html.trimmed().isEmpty();

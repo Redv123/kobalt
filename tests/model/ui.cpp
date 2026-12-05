@@ -4694,6 +4694,17 @@ int main(int argc, char **argv)
         const QString ordinary = "<p>A regular definition.</p><ol><li>A meaning.</li></ol>";
         require(kobalt::DictionaryPanel::formatDefinition(ordinary) == ordinary,
                 "Kobo normalization changed ordinary dictionary HTML");
+        // Qt ignores CSS image sizes; Japanese dicthtml symbols are 1em square.
+        const QString symbols =
+                "<a name='komu' /><b>komu</b><p><img src='a' style='display:inline-block;"
+                "width:1em;height:1em;'> </img>one<img width='5' src='b' "
+                "style='max-width:3em;width:2em;height:0.5em'>two</p></w>";
+        const auto sized = kobalt::DictionaryPanel::formatDefinition(symbols, 24);
+        require(sized.contains("<img width=\"24\" height=\"24\" src='a'")
+                        && sized.contains("<img height=\"12\" width='5' src='b'")
+                        && kobalt::DictionaryPanel::formatDefinition(symbols).contains(
+                                "<img src='a'"),
+                "Dictionary images sized in em did not get pixel sizes");
     }
     {
         using kobalt::ReadingCard;
