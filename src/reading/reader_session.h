@@ -311,6 +311,12 @@ public:
                          bool startTokenPolicy = false);
     void annotationRange(const QString &start, const QString &end,
                          std::function<void(TextRange)> finished);
+    // annotationRange, intersectingRanges with `excluded` and annotationGeometry
+    // in one worker job, for a selection that changes with every drag step.
+    void annotationSelection(const AnnotationToken &start, const AnnotationToken &end,
+                             bool startPolicy, bool endPolicy,
+                             QVector<QPair<QString, QString>> excluded,
+                             std::function<void(AnnotationSelection)> finished);
     // `withContext` also reads the sentence around the range.
     void textRange(const QString &start, const QString &end,
                    std::function<void(TextRange)> finished, bool withContext = false);

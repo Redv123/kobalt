@@ -2346,6 +2346,54 @@ void ReaderSession::intersectingRanges(const QString &start, const QString &end,
             std::move(finished));
 }
 
+void ReaderSession::annotationSelection(const AnnotationToken &start, const AnnotationToken &end,
+                                        bool startPolicy, bool endPolicy,
+                                        QVector<QPair<QString, QString>> excluded,
+                                        std::function<void(AnnotationSelection)> finished)
+{
+    const auto job = revision;
+    const auto latest = newest;
+    const auto layout = newestLayout;
+    const auto layoutJob = layout->load();
+    const auto lease = lease_;
+    const bool layoutReady = layoutReady_;
+    // Geometry is a screen position, which a running page turn would make wrong.
+    const bool steady = !running;
+    QPointer<ReaderSession> guard(this);
+    query<AnnotationSelection>(
+            [job, latest, layout, layoutJob, lease, layoutReady, steady, start, end, startPolicy,
+             endPolicy, excluded = std::move(excluded)](Engine &engine) {
+                AnnotationSelection result;
+                result.range = engine.annotationRange(
+                        start.start, start.end, end.start, end.end, endPolicy, startPolicy,
+                        [latest, job] { return latest->load() == job; });
+                if (result.range.text.isEmpty())
+                    return result;
+                // As intersectingRanges: a changed layout reports no overlaps.
+                if (!excluded.isEmpty() && layoutReady && layout->load() == layoutJob && lease
+                    && !lease->revoked()) {
+                    result.overlaps =
+                            engine.intersectingRanges(result.range.start, result.range.end, excluded);
+                    if (!result.overlaps.isEmpty())
+                        return result;
+                }
+                if (steady) {
+                    // The end AnnotationDraft::apply keeps when the range has none.
+                    const auto &first = result.range.chosenStart != start.start ? end : start;
+                    const auto last = result.range.end.isEmpty() ? first.end : result.range.end;
+                    result.geometry = engine.annotationGeometry(result.range.start, last);
+                    result.geometryValid = true;
+                }
+                return result;
+            },
+            [job](ReaderSession &session) { return session.currentSourceFrame(job); },
+            [guard, finished = std::move(finished)](AnnotationSelection result) {
+                if (guard && guard->running)
+                    result.geometryValid = false;
+                finished(std::move(result));
+            });
+}
+
 bool ReaderSession::currentSourceFrame(quint64 job) const
 {
     return revision == job && lease_ && !lease_->revoked();

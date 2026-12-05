@@ -12802,8 +12802,12 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
         // Moves before the boundary remain valid. The blocked turn must not
         // include the saved passage, and the remaining draft can still be saved.
         if (direction > 0) {
-            const auto last = bounds.last.rectangles.last().center();
-            QVERIFY(fixture.selectWord(page, last + QPoint(0, page->topHeight())));
+            const auto lastWord = bounds.last.rectangles.last();
+            const auto last = lastWord.center();
+            // The draft may end just before the last word, with its end handle's
+            // touch area over that word's start. Hold the word's far end.
+            const QPoint lastEnd(lastWord.right() - qMax(1, lastWord.width() / 6), last.y());
+            QVERIFY(fixture.selectWord(page, lastEnd + QPoint(0, page->topHeight())));
             QTRY_VERIFY(fixture.visible("annotationSave"));
             QTRY_VERIFY(page->annotationHandleRect(false).width()
                         > page->annotationHandleRect(true).width());

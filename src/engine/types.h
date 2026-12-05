@@ -154,6 +154,18 @@ struct AnnotationGeometry
     bool vertical = false; // Current page's writing axis, independent of range shape.
 };
 
+// One drag step's selection, resolved in a single engine job: the range, the
+// excluded ranges it overlaps and, when it overlaps none, its geometry.
+// `geometryValid` is false when the page was moving and geometry must be asked
+// for again.
+struct AnnotationSelection
+{
+    TextRange range;
+    QVector<int> overlaps;
+    AnnotationGeometry geometry;
+    bool geometryValid = false;
+};
+
 struct AnnotationToken : WordSelection
 {
     // Source boundaries for automatic paired punctuation. No whitespace is included.
