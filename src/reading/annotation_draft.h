@@ -26,6 +26,10 @@ public:
         std::function<void(Endpoints, std::function<void(TextRange)>)> range;
         std::function<void(QString, QString, Ranges, std::function<void(QVector<int>)>)> overlaps;
         std::function<void(QString, QString, std::function<void(AnnotationGeometry)>)> geometry;
+        // Optional: range, overlaps and geometry in one request, which saves a
+        // drag step two worker round trips. Without it the three above run in turn.
+        std::function<void(Endpoints, Ranges, std::function<void(AnnotationSelection)>)>
+                selection;
     };
     enum class Prepared { Ready, Rejected, Stale };
 
@@ -88,6 +92,11 @@ private:
     quint64 generation_ = 0, query_ = 0, geometryQuery_ = 0, saveRevision_ = 0;
 
     bool current(quint64 generation, quint64 query) const;
+    // For keepStart: a range whose end crossed its start resolves the start
+    // token alone. True when the range crossed and was handled.
+    bool clampToStart(const Endpoints &endpoints, const TextRange &range, const Ranges &excluded,
+                      const std::function<void(bool)> &accepted,
+                      const std::function<void()> &ready, const std::function<void()> &rejected);
     bool apply(Endpoints endpoints, TextRange range);
 };
 } // namespace kobalt

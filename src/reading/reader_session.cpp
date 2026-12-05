@@ -1234,6 +1234,15 @@ void ReaderSession::intersectingRanges(const QString &start, const QString &end,
     markupQueries.intersectingRanges(start, end, std::move(ranges), std::move(finished));
 }
 
+void ReaderSession::annotationSelection(const AnnotationToken &start, const AnnotationToken &end,
+                                        bool startPolicy, bool endPolicy,
+                                        QVector<QPair<QString, QString>> excluded,
+                                        std::function<void(AnnotationSelection)> finished)
+{
+    markupQueries.annotationSelection(start, end, startPolicy, endPolicy, std::move(excluded),
+                                      std::move(finished));
+}
+
 void ReaderSession::annotationPageEdges(std::function<void(AnnotationPageEdges)> finished)
 {
     markupQueries.annotationPageEdges(std::move(finished));
