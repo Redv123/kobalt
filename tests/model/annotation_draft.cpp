@@ -30,6 +30,33 @@ struct Queries
                  },
                  [this](QString, QString, std::function<void(AnnotationGeometry)> done) {
                      geometries.append(std::move(done));
+                 },
+                 {} };
+    }
+};
+
+// The session's single-job query: range, overlaps and geometry in one reply.
+struct Combined
+{
+    QVector<std::function<void(AnnotationSelection)>> selections;
+    QVector<AnnotationDraft::Endpoints> endpoints;
+    QVector<std::function<void(AnnotationGeometry)>> geometries;
+
+    AnnotationDraft::Queries callbacks()
+    {
+        return { [](AnnotationDraft::Endpoints, std::function<void(TextRange)>) {
+                    qFatal("The combined path asked for a separate range");
+                },
+                 [](QString, QString, AnnotationDraft::Ranges, std::function<void(QVector<int>)>) {
+                     qFatal("The combined path asked for separate overlaps");
+                 },
+                 [this](QString, QString, std::function<void(AnnotationGeometry)> done) {
+                     geometries.append(std::move(done));
+                 },
+                 [this](AnnotationDraft::Endpoints value, AnnotationDraft::Ranges,
+                        std::function<void(AnnotationSelection)> done) {
+                     endpoints.append(value);
+                     selections.append(std::move(done));
                  } };
     }
 };
@@ -105,6 +132,57 @@ int main(int argc, char **argv)
         require(ready && draft.endpoints().start.start == punctuation.start
                         && draft.endpoints().end.start == punctuation.start,
                 "Returning before the original start must keep the original token selected");
+    }
+    {
+        // One reply publishes the range and its geometry.
+        Combined queries;
+        AnnotationDraft draft(queries.callbacks(), [] { return true; });
+        bool accepted = false, ready = false, rejected = false;
+        draft.resolve(
+                { token("a"), token("b"), false, false }, {}, [&](bool) { accepted = true; },
+                [&] { ready = true; }, [&] { rejected = true; });
+        AnnotationSelection selection;
+        selection.range = range();
+        selection.geometry = geometry(7);
+        selection.geometryValid = true;
+        queries.selections.takeFirst()(selection);
+        require(accepted && ready && !rejected && queries.geometries.isEmpty()
+                        && draft.range().start == "a"
+                        && draft.geometry().rectangles == geometry(7).rectangles,
+                "A combined reply did not publish its range and geometry");
+        // A page turn while it ran leaves geometry to a separate request.
+        ready = false;
+        draft.resolve({ token("a"), token("c"), false, false }, {}, {}, [&] { ready = true; },
+                      [&] { rejected = true; });
+        selection.range = range("a", "c");
+        selection.geometryValid = false;
+        queries.selections.takeFirst()(selection);
+        require(!ready && queries.geometries.size() == 1 && draft.range().end == "c",
+                "A combined reply without geometry did not ask for it");
+        queries.geometries.takeFirst()(geometry(9));
+        require(ready && draft.geometry().rectangles == geometry(9).rectangles,
+                "The geometry requested after a combined reply was not published");
+        // An overlap rejects the step and keeps the previous selection.
+        draft.resolve({ token("a"), token("d"), false, false }, { { "x", "y" } }, {},
+                      [&] { ready = false; }, [&] { rejected = true; });
+        selection.range = range("a", "d");
+        selection.overlaps = { 0 };
+        queries.selections.takeFirst()(selection);
+        require(rejected && ready && draft.range().end == "c",
+                "A combined reply with overlaps was not rejected");
+        // A crossed start resolves the start token alone, as the separate path does.
+        rejected = false;
+        auto punctuation = token("punctuation", true);
+        punctuation.end = "after-punctuation";
+        draft.resolve({ punctuation, token("word"), false, true }, {}, {}, [&] { ready = true; },
+                      [&] { rejected = true; }, true);
+        selection = {};
+        selection.range = range("word", punctuation.end);
+        selection.geometryValid = true;
+        queries.selections.takeFirst()(selection);
+        require(queries.endpoints.size() == 5 && queries.endpoints.last().end.start == punctuation.start
+                        && queries.endpoints.last().end.end == punctuation.end,
+                "A combined reply did not clamp a crossed start");
     }
     // Rejection, stale replies and destroyed owners must release the save drain.
     for (int ending = 0; ending < 3; ++ending) {

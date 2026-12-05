@@ -21,6 +21,12 @@ AnnotationDraft::AnnotationDraft(ReaderSession &session, std::function<bool()> i
                 [&session](QString start, QString end,
                            std::function<void(AnnotationGeometry)> done) {
                     session.annotationGeometry(start, end, std::move(done));
+                },
+                [&session](Endpoints endpoints, Ranges excluded,
+                           std::function<void(AnnotationSelection)> done) {
+                    session.annotationSelection(endpoints.start, endpoints.end,
+                                                endpoints.startPolicy, endpoints.endPolicy,
+                                                std::move(excluded), std::move(done));
                 } },
               std::move(interactive))
 {
@@ -116,13 +122,76 @@ bool AnnotationDraft::apply(Endpoints endpoints, TextRange range)
     return reversed;
 }
 
+bool AnnotationDraft::clampToStart(const Endpoints &endpoints, const TextRange &range,
+                                   const Ranges &excluded,
+                                   const std::function<void(bool)> &accepted,
+                                   const std::function<void()> &ready,
+                                   const std::function<void()> &rejected)
+{
+    if (range.chosenStart == endpoints.start.start)
+        return false;
+    auto start = endpoints.start;
+    // Saved highlights store a position in place of each token.
+    // The reversed range gives the original start token's end.
+    if (start.start == start.end)
+        start.end = range.chosenEnd;
+    if (start.end.isEmpty() || start.start == start.end) {
+        if (rejected)
+            rejected();
+        return true;
+    }
+    resolve({ start, start, endpoints.startPolicy, endpoints.startPolicy }, excluded, accepted,
+            ready, rejected);
+    return true;
+}
+
 void AnnotationDraft::resolve(Endpoints endpoints, Ranges excluded,
                               std::function<void(bool)> accepted, std::function<void()> ready,
                               std::function<void()> rejected, bool keepStart)
 {
     const auto generation = generation_, query = ++query_;
-    ++geometryQuery_;
+    const auto geometryQuery = ++geometryQuery_;
     QPointer<AnnotationDraft> guard(this);
+    if (queries_.selection) {
+        queries_.selection(
+                endpoints, excluded,
+                [guard, generation, query, geometryQuery, endpoints, excluded, accepted, ready,
+                 keepStart, rejected](AnnotationSelection result) {
+                    if (!guard || !guard->current(generation, query))
+                        return;
+                    if (result.range.text.isEmpty()) {
+                        if (rejected)
+                            rejected();
+                        return;
+                    }
+                    if (keepStart
+                        && guard->clampToStart(endpoints, result.range, excluded, accepted, ready,
+                                               rejected))
+                        return;
+                    if (!result.overlaps.isEmpty()) {
+                        if (rejected)
+                            rejected();
+                        return;
+                    }
+                    const bool reversed = guard->apply(endpoints, std::move(result.range));
+                    guard->dirty_ = true;
+                    if (accepted)
+                        accepted(reversed);
+                    if (!guard || !guard->current(generation, query))
+                        return;
+                    // A page turn, or a later geometry request, makes this geometry old.
+                    if (!result.geometryValid || guard->geometryQuery_ != geometryQuery) {
+                        guard->refreshGeometry(ready);
+                        return;
+                    }
+                    if (!guard->interactive_())
+                        return;
+                    guard->geometry_ = std::move(result.geometry);
+                    if (ready)
+                        ready();
+                });
+        return;
+    }
     queries_.range(endpoints,
                    [guard, generation, query, endpoints, excluded, accepted, ready, keepStart,
                     rejected](TextRange range) {
@@ -133,22 +202,10 @@ void AnnotationDraft::resolve(Endpoints endpoints, Ranges excluded,
                                rejected();
                            return;
                        }
-                       if (keepStart && range.chosenStart != endpoints.start.start) {
-                           auto start = endpoints.start;
-                           // Saved highlights store a position in place of each token.
-                           // The reversed range gives the original start token's end.
-                           if (start.start == start.end)
-                               start.end = range.chosenEnd;
-                           if (start.end.isEmpty() || start.start == start.end) {
-                               if (rejected)
-                                   rejected();
-                               return;
-                           }
-                           guard->resolve(
-                                   { start, start, endpoints.startPolicy, endpoints.startPolicy },
-                                   excluded, accepted, ready, rejected);
+                       if (keepStart
+                           && guard->clampToStart(endpoints, range, excluded, accepted, ready,
+                                                  rejected))
                            return;
-                       }
                        guard->queries_.overlaps(
                                range.start, range.end, excluded,
                                [guard, generation, query, endpoints, range, accepted, ready,
