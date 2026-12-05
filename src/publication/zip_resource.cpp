@@ -80,6 +80,17 @@ ZipResourceIndex::ZipResourceIndex(int maxEntries, qint64 trailing)
 }
 ZipResourceIndex::~ZipResourceIndex() = default;
 
+QStringList ZipResourceIndex::names() const
+{
+    QStringList out;
+    if (!data_)
+        return out;
+    out.reserve(int(data_->offsets.size()));
+    for (const int offset : data_->offsets)
+        out.append(QString::fromUtf8(memberName(data_->directory, offset)));
+    return out;
+}
+
 bool ZipResourceIndex::prepare(QIODevice &source)
 {
     FileIdentity current{};

@@ -1,6 +1,7 @@
 #pragma once
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QIODevice>
 #include <memory>
 
@@ -17,6 +18,8 @@ public:
     ~ZipResourceIndex();
     ZipResourceIndex(const ZipResourceIndex &) = delete;
     ZipResourceIndex &operator=(const ZipResourceIndex &) = delete;
+    // Member names in byte order, once an open has read the directory.
+    QStringList names() const;
 
 private:
     friend class ZipResource;

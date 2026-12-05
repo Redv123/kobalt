@@ -1,6 +1,9 @@
 #include "dictionaries/cjk_lookup.h"
 #include "dictionaries/kobo_dicthtml.h"
 #include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -136,6 +139,17 @@ int main(int argc, char **argv)
     members.append({ QString::fromUtf8("さわ.html").toUtf8(),
                      gzip("<html>" + entry("さわがしい", "KANA") + "</html>") });
     members.append({ "aa.html", gzip("<html>" + entry("a&amp;b", "AMP") + "</html>") });
+    // An alternative spelling filed under another group, as 彷徨う is in さ迷.html.
+    members.append({ QString::fromUtf8("さ迷.html").toUtf8(),
+                     gzip("<html>" + entry("さ迷う／彷徨う", "SAMAYOU") + "</html>") });
+    members.append({ QString::fromUtf8("彷.html").toUtf8(),
+                     gzip("<html>" + entry("彷徨", "HOUKOU") + "</html>") });
+    // A prefix character outside a-z becomes 1; digits and punctuation go to 11.
+    members.append({ "a1.html", gzip("<html>" + entry("A型肝炎", "A-KATA") + "</html>") });
+    members.append({ "1i.html", gzip("<html>" + entry("μITRON", "MU-ITRON") + "</html>") });
+    members.append({ "11.html",
+                     gzip("<html>" + entry("R&amp;Dレシオ", "RD-RATIO")
+                          + entry("1ビット通信", "ONE-BIT") + "</html>") });
     for (int i = 0; i < 5000; ++i)
         members.append({ "pad" + QByteArray::number(i) + ".gif", QByteArray("x") });
     // Kobo's archives end with a 512-byte block after the end record.
@@ -154,6 +168,12 @@ int main(int argc, char **argv)
             "A two-character kana group was not read");
     require(dictionary.definition(QStringLiteral("A&B")).contains("AMP"),
             "Entity-coded or capitalized headwords were not matched");
+    require(dictionary.definition(QString::fromUtf8("A型肝炎")).contains("A-KATA")
+                    && dictionary.definition(QString::fromUtf8("μITRON")).contains("MU-ITRON"),
+            "A prefix with a non-Latin character was not read from its 1 group");
+    require(dictionary.definition(QString::fromUtf8("R&Dレシオ")).contains("RD-RATIO")
+                    && dictionary.definition(QString::fromUtf8("1ビット通信")).contains("ONE-BIT"),
+            "A prefix with punctuation or digits was not read from 11.html");
     require(dictionary.definition(QString::fromUtf8("騒がしかった")).isEmpty(),
             "A word without an entry matched its nearest entry");
 
@@ -171,6 +191,59 @@ int main(int argc, char **argv)
     require(matched == -1 && none.received && none.html.isEmpty(),
             "A missing word was not reported as missing");
 
+    // Aliases reach alternative spellings that their own group names miss.
+    require(dictionary.definition(QString::fromUtf8("彷徨う")).isEmpty()
+                    && dictionary.definition(QString::fromUtf8("さ迷う")).contains("SAMAYOU"),
+            "An alternative spelling was found without aliases");
+    bool complete = false;
+    const auto aliases = scanDictHtmlAliases(plain, {}, &complete);
+    require(complete
+                    && aliases.value(QString::fromUtf8("彷徨う"))
+                            == QStringList{ QString::fromUtf8("さ迷.html") }
+                    && aliases.size() == 1,
+            "The alias scan did not list exactly the unreachable spelling");
+    const std::function<bool()> stop = [] { return true; };
+    require(scanDictHtmlAliases(plain, stop, &complete).isEmpty() && !complete,
+            "A cancelled alias scan was reported complete");
+    dictionary.setAliases(aliases);
+    require(dictionary.definition(QString::fromUtf8("彷徨う")).contains("SAMAYOU")
+                    && dictionary.definition(QString::fromUtf8("彷徨")).contains("HOUKOU"),
+            "An alias did not lead to its entry, or replaced an own-group entry");
+
+    const auto key = dictHtmlArchiveKey(plain);
+    const auto encoded = encodeDictHtmlAliases(aliases, key);
+    DictHtmlAliases decoded;
+    require(!key.isEmpty() && decodeDictHtmlAliases(encoded, key, &decoded) && decoded == aliases,
+            "Saved aliases did not round-trip");
+    require(!decodeDictHtmlAliases(encoded, key + "0", &decoded) && decoded.isEmpty()
+                    && !decodeDictHtmlAliases(encoded.left(encoded.size() - 1), key, &decoded),
+            "Saved aliases of another archive or a cut-off file were accepted");
+
+    // The background load scans once, saves, and later reads the saved list.
+    const auto cache = temp.filePath("cache/dictionary-aliases");
+    QObject context;
+    const auto load = [&]() {
+        bool done = false;
+        DictHtmlAliases loaded;
+        loadDictHtmlAliases(plain, cache, &context, [&](DictHtmlAliases result) {
+            loaded = std::move(result);
+            done = true;
+        });
+        QElapsedTimer waited;
+        waited.start();
+        while (!done && waited.elapsed() < 30000)
+            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
+        require(done, "The alias load did not finish");
+        return loaded;
+    };
+    require(load() == aliases, "The background alias scan differed");
+    const auto saved = QDir(cache).entryList(QDir::Files);
+    require(saved.size() == 1, "The alias list was not saved");
+    DictHtmlAliases marked = aliases;
+    marked.insert(QStringLiteral("saved"), { QStringLiteral("aa.html") });
+    write(QDir(cache).filePath(saved.first()), encodeDictHtmlAliases(marked, key));
+    require(load() == marked, "The saved alias list was not read");
+
     // Encrypted members are neither gzip nor markup, and turn the reader off.
     const auto locked = temp.filePath("dicthtml-locked.zip");
     write(locked,
@@ -182,9 +255,12 @@ int main(int argc, char **argv)
     require(!refused.received && matched == -1 && !encrypted.readable(),
             "An encrypted archive was treated as readable");
 
+    require(scanDictHtmlAliases(locked, {}, &complete).isEmpty() && !complete,
+            "An encrypted archive's alias scan was reported complete");
+
     KoboDictHtml missing;
     require(!missing.open(temp.filePath("absent.zip")) && !missing.readable(),
             "A missing archive opened");
-    std::puts("PASS: Kobo dicthtml exact headwords, groups, homographs and encrypted fallback");
+    std::puts("PASS: Kobo dicthtml headwords, groups, aliases, homographs and encryption");
     return 0;
 }
