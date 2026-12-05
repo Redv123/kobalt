@@ -290,20 +290,24 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
         if (data->aliasLoad)
             data->aliasLoad->store(true);
         data->aliasLoad.reset();
-        // Alternative spellings in another group are found once the aliases
-        // load. The first use of an archive scans it in the background.
-        if (data->direct.open(archive))
+        data->direct.open(archive);
+    }
+    if (data->direct.readable()) {
+        const qint64 resolved = timer.elapsed();
+        int found = -1;
+        const auto direct = data->direct.lookupAny(words, &found);
+        // Alternative spellings in another group are found once the aliases load.
+        // Only Japanese dictionaries are known to file spellings that way, so the
+        // first CJK lookup in an archive starts the load, which may scan it.
+        // An encrypted archive is usually unreadable by now; otherwise its scan
+        // stops at the first group.
+        if (!data->aliasLoad && data->direct.readable() && containsCjkWordText(words.first()))
             data->aliasLoad = loadDictHtmlAliases(
                     archive, QStringLiteral(KOBALT_CONFIG_DIR "/cache/dictionary-aliases"), this,
                     [this, archive](DictHtmlAliases aliases) {
                         if (data->directAttempt == archive)
                             data->direct.setAliases(std::move(aliases));
                     });
-    }
-    if (data->direct.readable()) {
-        const qint64 resolved = timer.elapsed();
-        int found = -1;
-        const auto direct = data->direct.lookupAny(words, &found);
         if (direct.received && (found >= 0 || containsCjkWordText(words.first()))) {
             result.word = direct.word;
             result.html = direct.html;
