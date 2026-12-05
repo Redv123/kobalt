@@ -298,6 +298,8 @@ int main(int argc, char **argv)
         require(open(path).ready() && pixels(session->image()) == styled
                         && session->resourceStats()["model_cache_hit"].toBool(),
                 "Unchanged CSS did not reuse matching cached pages");
+        require(events("opening-phases").last().value("document_cache_hit").toBool(),
+                "A whole-book opening from the cache did not report its cache hit");
         release(true);
         require(open(path).ready() && pixels(session->image()) == styled && retainedHit(),
                 "Unchanged CSS did not reuse matching retained pages");
