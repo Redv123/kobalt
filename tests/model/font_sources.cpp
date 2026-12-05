@@ -181,6 +181,32 @@ int main(int argc, char **argv)
         const auto replaced = catalog();
         expect(replaced.contains("Side Swap") && !replaced.contains("Side Next"),
                "restart reads a sideloaded font replaced under the same name and size");
+
+        // FAT keeps local time without a zone, so a Kobo can move every time
+        // on user storage by whole hours although no file changed.
+        const auto kept = fontDiscoveryStamp(restarted.sources);
+        const auto move = [&](const QString &path, qint64 seconds) {
+            QFile file(path);
+            const auto time = QFileInfo(file).lastModified().addSecs(seconds);
+            return file.exists() && file.open(QIODevice::ReadWrite)
+                    && file.setFileTime(time, QFileDevice::FileModificationTime);
+        };
+        const auto one = sideloads.filePath("one.ttf"), two = deviceFonts.filePath("two.ttf");
+        int shift = 0;
+        expect(fontDiscoveryStampsMatch(kept, kept, &shift) && shift == 0,
+               "an unchanged stamp matches");
+        expect(move(one, 2 * 3600) && move(two, 2 * 3600),
+               "move sideloaded font times by two hours");
+        expect(fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources), &shift)
+                       && shift == 2,
+               "files moved together by whole hours keep the discovery");
+        expect(move(two, 3600)
+                       && !fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources)),
+               "files moved by different hours repeat discovery");
+        expect(move(two, -3600 - 90 * 60) && move(one, -2 * 3600)
+                       && !fontDiscoveryStampsMatch(kept, fontDiscoveryStamp(restarted.sources)),
+               "a time moved by part of an hour repeats discovery");
+        expect(!fontDiscoveryStampsMatch({}, kept), "an empty stamp never matches");
     }
     inputs.sources.sideloadDirectories = QStringList{ kfDirectory };
     EngineDocument model(inputs);

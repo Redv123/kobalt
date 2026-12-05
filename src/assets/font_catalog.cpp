@@ -220,6 +220,39 @@ QByteArray fontDiscoveryStamp(const FontSources &sources)
     return stamp;
 }
 
+bool fontDiscoveryStampsMatch(const QByteArray &kept, const QByteArray &current, int *shiftHours)
+{
+    if (shiftHours)
+        *shiftHours = 0;
+    if (kept.isEmpty() || current.isEmpty())
+        return false;
+    if (kept == current)
+        return true;
+    // Four fields per file, each followed by a NUL, so a split ends with an
+    // empty item.
+    constexpr int fields = 4;
+    constexpr qint64 hour = 3600 * 1000;
+    const auto before = kept.split('\0'), after = current.split('\0');
+    if (before.size() != after.size() || before.size() % fields != 1)
+        return false;
+    qint64 shift = 0;
+    for (int i = 0; i + fields - 1 < before.size(); i += fields) {
+        for (int field = 0; field < fields - 1; ++field)
+            if (before[i + field] != after[i + field])
+                return false;
+        bool valid = false, validAfter = false;
+        const qint64 delta =
+                after[i + 3].toLongLong(&validAfter) - before[i + 3].toLongLong(&valid);
+        if (!valid || !validAfter || delta % hour != 0 || (delta && shift && delta != shift))
+            return false;
+        if (delta)
+            shift = delta;
+    }
+    if (shiftHours)
+        *shiftHours = int(shift / hour);
+    return true;
+}
+
 QVector<ReadingFont> discoverReadingFonts(const FontSources &sources,
                                           const ReadingFontInspector &inspect)
 {

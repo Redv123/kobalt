@@ -81,6 +81,14 @@ QVector<QPair<QString, FontOrigin>> candidateFontFiles(const FontSources &source
 // Path, origin, size and modification time of every candidate file. Equal
 // stamps mean that discovery would open the same unchanged files.
 QByteArray fontDiscoveryStamp(const FontSources &sources);
+// Whether a discovery taken with stamp `kept` still applies to `current`.
+// Every file keeps its path, origin and size. Modification times are equal,
+// except that the changed ones may all move by the same whole number of
+// hours: FAT stores local time without a zone, and on a Kobo every font on
+// user storage moved by whole hours after waking or a USB session although
+// no file changed. `shiftHours` receives that offset, 0 when none moved.
+bool fontDiscoveryStampsMatch(const QByteArray &kept, const QByteArray &current,
+                              int *shiftHours = nullptr);
 // Each source owns all styles of a family. Lower-priority copies are ignored.
 // Empty directories disable discovery for that source.
 // The callback borrows the open face of each selected file during discovery.

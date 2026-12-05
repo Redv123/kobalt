@@ -74,13 +74,14 @@ FontDiscovery lastDiscovery;
 
 // Why discovery runs again, empty when the kept discovery still applies. The
 // diagnostics name the source of a changed file, never its path.
-QString discoveryMiss(const FontDiscovery &kept, const QByteArray &stamp)
+QString discoveryMiss(const FontDiscovery &kept, const QByteArray &stamp, int *shiftHours)
 {
+    *shiftHours = 0;
     if (stamp.isEmpty())
         return QStringLiteral("no-files");
     if (kept.stamp.isEmpty())
         return QStringLiteral("none-kept");
-    if (kept.stamp == stamp)
+    if (fontDiscoveryStampsMatch(kept.stamp, stamp, shiftHours))
         return {};
     // Each entry is the path, origin, size and modification time, each
     // followed by a NUL. A changed file is counted under the origin it has
@@ -112,7 +113,7 @@ QString discoveryMiss(const FontDiscovery &kept, const QByteArray &stamp)
     for (auto it = counts.cbegin(); it != counts.cend(); ++it)
         miss += QString(" %1:%2")
                         .arg(QLatin1String(it.key() >= 0 && it.key() < 4 ? kinds[it.key()]
-                                                                          : "other"))
+                                                                         : "other"))
                         .arg(it.value());
     return miss;
 }
@@ -572,9 +573,15 @@ bool EngineDocument::initializeFonts()
     QMap<QString, std::shared_ptr<const LVFontFace>> inspected;
     const auto stamp = fontDiscoveryStamp(fonts_.sources);
     took("stamp_ms");
-    const auto miss = discoveryMiss(lastDiscovery, stamp);
+    int shiftHours = 0;
+    const auto miss = discoveryMiss(lastDiscovery, stamp, &shiftHours);
     setup["discovery"] = miss.isEmpty() ? QStringLiteral("reused") : miss;
-    if (!miss.isEmpty()) {
+    if (miss.isEmpty()) {
+        // Later starts compare with the times the files have now.
+        lastDiscovery.stamp = stamp;
+        if (shiftHours)
+            setup["time_shift_h"] = shiftHours;
+    } else {
         lastDiscovery = {};
         lastDiscovery.fonts =
                 discoverReadingFonts(fonts_.sources, [&](const QString &file, FT_FaceRec_ *face) {
