@@ -6,6 +6,7 @@
 #include "platforms/kobo/common/dictionary_selection.h"
 #include "dictionaries/cjk_lookup.h"
 #include "dictionaries/kobo_dicthtml.h"
+#include "support/cjk_text.h"
 #include "support/diagnostics.h"
 #include <QCoreApplication>
 #include <QApplication>
@@ -151,8 +152,16 @@ struct NativeDictionary::Data
     // which costs over a second per lookup.
     KoboDictHtml direct;
     QString directAttempt;
+    // Set to stop the alias load of the current archive.
+    std::shared_ptr<std::atomic_bool> aliasLoad;
     QHash<QString, QString> selected;
     bool usable = true;
+
+    ~Data()
+    {
+        if (aliasLoad)
+            aliasLoad->store(true);
+    }
 };
 
 NativeDictionary::NativeDictionary() : data(std::make_unique<Data>()) { }
@@ -275,20 +284,35 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
         return result;
     }
     const auto previous = a.active(parser);
-    // Try the archive itself first. Nickel's provider still answers words this
-    // finds no entry for, with its nearest entry, and encrypted archives.
+    // Try the archive itself first. Nickel's provider answers encrypted archives,
+    // and other words this finds no entry for with its nearest entry. A CJK word
+    // that is missing is reported at once: its nearest entry is an unrelated
+    // word, and asking Nickel costs about two seconds.
     const auto archive = archivePath(a.path(&dictionary), a.suffix(&dictionary));
     if (archive != data->directAttempt) {
         data->directAttempt = archive;
-        data->direct.open(archive);
+        if (data->aliasLoad)
+            data->aliasLoad->store(true);
+        data->aliasLoad.reset();
+        // Alternative spellings in another group are found once the aliases
+        // load. The first use of an archive scans it in the background.
+        if (data->direct.open(archive))
+            data->aliasLoad = loadDictHtmlAliases(
+                    archive, QStringLiteral(KOBALT_CONFIG_DIR "/cache/dictionary-aliases"), this,
+                    [this, archive](DictHtmlAliases aliases) {
+                        if (data->directAttempt == archive)
+                            data->direct.setAliases(std::move(aliases));
+                    });
     }
     if (data->direct.readable()) {
         const qint64 resolved = timer.elapsed();
         int found = -1;
         const auto direct = data->direct.lookupAny(words, &found);
-        if (direct.received && found >= 0) {
+        if (direct.received && (found >= 0 || containsCjkWordText(words.first()))) {
             result.word = direct.word;
             result.html = direct.html;
+            if (found < 0)
+                result.error = strings::get("error.no_definition_found");
             result.received = result.restored = true;
             if (a.equal(&previous, dictionary))
                 result.source = a.source(parser);
@@ -297,12 +321,12 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
             result.elapsedMs = timer.elapsed();
             diagnostic("dictionary-lookup",
                        kobalt::qt::object({ { "elapsed_ms", double(result.elapsedMs) },
-                         { "direct", true },
-                         { "failed", false },
-                         { "candidates", int(words.size()) },
-                         { "matched", found },
-                         { "setup_ms", double(resolved) },
-                         { "probe_ms", double(result.elapsedMs - resolved) } }));
+                                            { "direct", true },
+                                            { "failed", found < 0 },
+                                            { "candidates", int(words.size()) },
+                                            { "matched", found },
+                                            { "setup_ms", double(resolved) },
+                                            { "probe_ms", double(result.elapsedMs - resolved) } }));
             return result;
         }
         directMiss = direct.received;

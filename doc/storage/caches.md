@@ -105,6 +105,14 @@ Both forms:
 - Kobalt writes it in the background when a book shows. It reads it after Nickel starts, to prepare that book. See [Opening books](../reader/opening.md).
 - A missing, unreadable or outdated file only means no book is prepared.
 
+`cache/dictionary-aliases/` in the Kobo Kobalt folder holds one file for each unencrypted Kobo dictionary archive Kobalt has read. It lists the alternative headwords that the archive files away from their own groups, such as 彷徨う in さ迷う／彷徨う, with the group members that hold them.
+
+- The file name is the SHA-1 of the archive path, with the `.aliases` extension. Kobo does not import that extension.
+- It is UTF-8 text: the line `kobalt-dicthtml-aliases 1`, the archive's size and modification time, then one tab-separated line per headword. About 150 KiB for a large Japanese dictionary.
+- The first lookup in an archive without a matching file starts a scan of every group on an idle-priority worker. The worker writes the file atomically. Until the aliases load, those headwords are not found.
+- A file for another archive size or modification time, another format line or a cut-off list counts as a miss, and the archive is scanned again.
+- An interrupted or encrypted scan writes nothing.
+
 `cache/previews/` holds the preview tiles of the All presets grid and Text for new books.
 
 - Each tile is PNG data in a `.preview` file. Kobo does not import that extension.
