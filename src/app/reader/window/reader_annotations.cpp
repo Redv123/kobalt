@@ -1906,30 +1906,31 @@ void Reader::removeAnnotation(const QString &id)
     choice->raise();
 }
 
-void Reader::selectLookupWord(const QString &start, const QString &end, quint64 epoch)
+void Reader::selectLookupWord(const QString &start, const QString &end, quint64 epoch,
+                              std::function<void()> done)
 {
     // Saved highlights use empty tokens at their positions in the same way.
     AnnotationToken first, last;
     first.start = first.end = start;
     last.start = last.end = end;
     QPointer<Reader> guard(this);
+    // A refused word keeps the pressed token and its bounds.
     resolveAnnotationTokens(
             first, last, false, false,
-            [guard, epoch] {
-                if (!guard || guard->lookupEpoch != epoch || guard->dictionaryPanel->isHidden())
+            [guard, epoch, done] {
+                if (!guard || guard->lookupEpoch != epoch)
                     return;
                 QRect bounds;
                 const auto &geometry = guard->annotationDraft->geometry();
                 for (const auto &rect : geometry.rectangles)
                     bounds = bounds.united(rect);
-                if (bounds.isEmpty())
-                    return;
-                guard->lookupVertical = geometry.vertical;
-                guard->lookupBounds = bounds.translated(
-                        guard->page->mapTo(guard, QPoint(0, guard->page->topHeight())));
-                guard->dictionaryPanel->reposition(guard->lookupBounds, guard->readingCardArea(),
-                                                   guard->lookupVertical);
+                if (!bounds.isEmpty()) {
+                    guard->lookupVertical = geometry.vertical;
+                    guard->lookupBounds = bounds.translated(
+                            guard->page->mapTo(guard, QPoint(0, guard->page->topHeight())));
+                }
+                done();
             },
-            {});
+            done);
 }
 } // namespace kobalt::reader

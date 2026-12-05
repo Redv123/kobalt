@@ -948,7 +948,8 @@ private:
     void dismissDictionary();
     void lookupSelection();
     // Moves the selection to the dictionary word a CJK lookup matched.
-    void selectLookupWord(const QString &start, const QString &end, quint64 epoch);
+    void selectLookupWord(const QString &start, const QString &end, quint64 epoch,
+                          std::function<void()> done);
     void showDictionaryVisit(bool record = true);
     void restoreBrowserLookup();
     QRect readingCardArea() const;
