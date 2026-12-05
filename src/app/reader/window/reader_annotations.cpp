@@ -1360,6 +1360,7 @@ void Reader::removeAnnotation(const QString &id)
 void Reader::selectLookupWord(const QString &start, const QString &end, std::function<void()> done)
 {
     QPointer<Reader> guard(this);
+    // A refused word keeps the pressed token and its bounds.
     annotation->selectRange(
             start, end,
             [guard, done] {
@@ -1369,6 +1370,6 @@ void Reader::selectLookupWord(const QString &start, const QString &end, std::fun
                 if (done)
                     done();
             },
-            {});
+            done);
 }
 } // namespace kobalt::reader

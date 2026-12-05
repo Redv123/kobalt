@@ -263,16 +263,21 @@ void DictionaryWordController::lookupSelection(const TextRange &selection, Selec
                 guard->dictionaryVisit = { lookup.query, result };
                 guard->lookupContext = range.context;
                 guard->lookupPosition = lookup.position;
-                actions.present(timing);
-                if (guard)
-                    actions.syncControls();
-                if (guard && !lookup.expandedStart.isEmpty() && actions.expandSelection)
-                    actions.expandSelection(
-                            lookup.expandedStart, lookup.expandedEnd,
-                            guard->forCurrentVisit([guard, reposition = actions.reposition] {
-                                if (guard && guard->dictionaryPanel.shown() && reposition)
-                                    reposition();
-                            }));
+                auto show = [guard, epoch, actions, timing]() mutable {
+                    if (!guard || guard->selectionEpoch != epoch || actions.hidden()
+                        || actions.suspended())
+                        return;
+                    actions.present(timing);
+                    if (guard)
+                        actions.syncControls();
+                };
+                // The highlight grows to the whole word before the panel opens
+                // beside it, so the screen refreshes once.
+                if (lookup.expandedStart.isEmpty() || !actions.expandSelection)
+                    show();
+                else
+                    actions.expandSelection(lookup.expandedStart, lookup.expandedEnd,
+                                            guard->forCurrentVisit(std::move(show)));
             },
             true);
 }

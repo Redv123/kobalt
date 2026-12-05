@@ -2026,10 +2026,6 @@ void Reader::lookupRange(const TextRange &range, std::function<void()> locate, b
         updateLinkReturn();
     };
     actions.locate = std::move(locate);
-    actions.reposition = [this] {
-        if (dictionaryPanel.shown() && !lookupBounds.isEmpty())
-            dictionaryPanel->reposition(lookupBounds, readingCardArea(), lookupVertical);
-    };
     actions.present = [this](ui::PanelTiming &timing) {
         showDictionaryVisit();
         timing.finish(dictionaryPanel.built());
