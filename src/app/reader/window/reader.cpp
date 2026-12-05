@@ -2433,13 +2433,23 @@ void Reader::lookupSelection()
                 guard->dictionaryVisit = { lookup.query, result };
                 guard->lookupContext = range.context;
                 guard->lookupPosition = lookup.position;
-                guard->showDictionaryVisit();
-                timing.finish(guard->dictionaryPanel);
-                guard->syncAnnotationControls();
-                guard->updateOrientationBlock();
-                guard->updateLinkReturn();
-                if (!lookup.expandedStart.isEmpty())
-                    guard->selectLookupWord(lookup.expandedStart, lookup.expandedEnd, epoch);
+                auto show = [guard, epoch, timing]() mutable {
+                    if (!guard || guard->lookupEpoch != epoch || guard->lifecycleHidden
+                        || guard->services.suspended())
+                        return;
+                    guard->showDictionaryVisit();
+                    timing.finish(guard->dictionaryPanel);
+                    guard->syncAnnotationControls();
+                    guard->updateOrientationBlock();
+                    guard->updateLinkReturn();
+                };
+                // The highlight grows to the whole word before the panel opens
+                // beside it, so the screen refreshes once.
+                if (lookup.expandedStart.isEmpty())
+                    show();
+                else
+                    guard->selectLookupWord(lookup.expandedStart, lookup.expandedEnd, epoch,
+                                            std::move(show));
             },
             true);
 }
