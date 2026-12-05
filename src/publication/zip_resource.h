@@ -12,11 +12,15 @@ namespace zip {
 struct Directory;
 }
 
-// One archive directory, bounded to 4 MiB and 4096 entries. Copies share
-// the directory and, for inspected files, one descriptor that pins the inode.
+// One archive directory, bounded to 4 MiB and `maxEntries` entries, of an
+// archive followed by `trailing` bytes. Copies share the directory and, for
+// inspected files, one descriptor that pins the inode.
 class ZipResourceIndex
 {
 public:
+    explicit ZipResourceIndex(int maxEntries = 4096, qint64 trailing = 0);
+    ~ZipResourceIndex();
+
     bool empty() const { return !data_; }
 
     bool inspected() const;
@@ -30,6 +34,8 @@ private:
     struct Data;
     friend class Publication;
     std::shared_ptr<const Data> data_;
+    int maxEntries_ = 4096;
+    qint64 trailing_ = 0;
     bool assign(QIODevice &source, const zip::Directory &contents, std::vector<int> offsets,
                 bool inspected);
     bool prepare(QIODevice &source);

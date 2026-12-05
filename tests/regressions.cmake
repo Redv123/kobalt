@@ -296,7 +296,7 @@ kobalt_regressions(model
     publication/local_resources publication/zip_resource
     support/diagnostics
     hosts/kobo/crash_reports
-    dictionaries/dictionary_store
+    dictionaries/dictionary_store dictionaries/kobo_dicthtml
     render/image_damage
     engine/page_pixels
     model/logical_word_counter

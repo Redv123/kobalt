@@ -1,5 +1,6 @@
 add_library(kobalt_dictionaries STATIC
     cjk_lookup.cpp
+    kobo_dicthtml.cpp
     manager.cpp
     stardict.cpp)
 set_target_properties(kobalt_dictionaries PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
