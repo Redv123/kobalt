@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <cstdio>
@@ -150,6 +151,14 @@ int main(int argc, char **argv)
     members.append({ "11.html",
                      gzip("<html>" + entry("R&amp;Dレシオ", "RD-RATIO")
                           + entry("1ビット通信", "ONE-BIT") + "</html>") });
+    // Symbols such as boxed sense numbers are gzip GIF members, as in 込む.
+    members.append({ QString::fromUtf8("込.html").toUtf8(),
+                     gzip("<html><w><p><a name=\"込む\" /><b>KOMU</b><p><img "
+                          "src=\"dict:///02539.gif\" style=\"width:1em;height:1em;\"> </img>"
+                          "ONE<img src=\"dict:///00000.gif\"> </img>TWO</p></p></w></html>") });
+    members.append({ "02539.gif",
+                     gzip(QByteArray::fromBase64(
+                             "R0lGODlhAgACAPABAAAAAP///yH5BAAAAAAALAAAAAACAAIAAAIDRAAFADs=")) });
     for (int i = 0; i < 5000; ++i)
         members.append({ "pad" + QByteArray::number(i) + ".gif", QByteArray("x") });
     // Kobo's archives end with a 512-byte block after the end record.
@@ -174,6 +183,16 @@ int main(int argc, char **argv)
     require(dictionary.definition(QString::fromUtf8("R&Dレシオ")).contains("RD-RATIO")
                     && dictionary.definition(QString::fromUtf8("1ビット通信")).contains("ONE-BIT"),
             "A prefix with punctuation or digits was not read from 11.html");
+    const auto komu = dictionary.definition(QString::fromUtf8("込む"));
+    const QString png = QStringLiteral("src=\"data:image/png;base64,");
+    const int pngAt = komu.indexOf(png) + png.size();
+    const auto symbol = QImage::fromData(QByteArray::fromBase64(
+            komu.mid(pngAt, komu.indexOf(QLatin1Char('"'), pngAt) - pngAt).toLatin1()));
+    require(komu.count(png) == 1 && symbol.size() == QSize(2, 2) && qGray(symbol.pixel(0, 0)) < 128
+                    && qGray(symbol.pixel(1, 0)) > 128
+                    && komu.contains(QStringLiteral("src=\"dict:///00000.gif\""))
+                    && komu.contains(QStringLiteral("style=\"width:1em;height:1em;\"")),
+            "An entry image was not embedded from its gzip GIF member");
     require(dictionary.definition(QString::fromUtf8("騒がしかった")).isEmpty(),
             "A word without an entry matched its nearest entry");
 

@@ -9,8 +9,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QImage>
+#include <QBuffer>
 #include <QObject>
 #include <QSaveFile>
+#include <QUrl>
 #include <QThread>
 #include <algorithm>
 #include <QRegularExpression>
@@ -22,6 +25,8 @@ namespace {
 // Group members are a few to a few hundred KiB once inflated.
 constexpr qint64 memberLimit = 4 * 1024 * 1024;
 constexpr qint64 inflatedLimit = 16 * 1024 * 1024;
+// Entry images are small gaiji, about 200 bytes each.
+constexpr qint64 imageLimit = 256 * 1024;
 // Recently read groups. A lookup's candidates usually share one or two.
 constexpr int cachedGroups = 4;
 
@@ -192,7 +197,57 @@ struct KoboDictHtml::Data
     // Member names known to be missing.
     QHash<QString, bool> missing;
     DictHtmlAliases aliases;
+    // Member name -> PNG data URL, or an empty string when it cannot be read.
+    QHash<QString, QString> images;
     bool readable = true;
+
+    // Japanese dictionaries draw symbols such as boxed sense numbers with
+    // gzip GIF members, named in <img src="dict:///02539.gif">. Rich text
+    // draws only embedded PNG images.
+    QString image(const QString &name)
+    {
+        const auto cached = images.constFind(name);
+        if (cached != images.constEnd())
+            return *cached;
+        QString url;
+        ZipResource member;
+        if (member.open(path, name, *index, imageLimit)) {
+            QByteArray bytes;
+            while (member.valid() && !member.finished())
+                bytes += member.next();
+            bool ok = member.valid();
+            if (ok && bytes.startsWith("\x1f\x8b"))
+                bytes = gunzip(bytes, &ok);
+            QImage decoded;
+            QByteArray png;
+            QBuffer buffer(&png);
+            if (ok && decoded.loadFromData(bytes) && buffer.open(QIODevice::WriteOnly)
+                && decoded.save(&buffer, "PNG"))
+                url = QStringLiteral("data:image/png;base64,")
+                        + QString::fromLatin1(png.toBase64());
+        }
+        images.insert(name, url);
+        return url;
+    }
+
+    // Replaces the archive's image URLs in `html` with embedded images.
+    QString embedImages(QString html)
+    {
+        static const QString scheme = QStringLiteral("\"dict:///");
+        for (int at = html.indexOf(scheme); at >= 0; at = html.indexOf(scheme, at + 1)) {
+            const int start = at + 1, end = html.indexOf(QLatin1Char('"'), start);
+            if (end < 0)
+                break;
+            const auto name =
+                    QUrl::fromPercentEncoding(html.mid(start + 8, end - start - 8).toUtf8());
+            const auto url = image(name);
+            if (url.isEmpty())
+                continue;
+            html.replace(start, end - start, url);
+            at = start + url.size();
+        }
+        return html;
+    }
 
     // nullptr when the member is missing or unreadable.
     const Group *group(const QString &name)
@@ -319,7 +374,7 @@ QString KoboDictHtml::definition(const QString &word)
         if (!bodies.isEmpty())
             break;
     }
-    return bodies.join(QString());
+    return data->embedImages(bodies.join(QString()));
 }
 
 DictionaryResult KoboDictHtml::lookupAny(const QStringList &words, int *matchedIndex)

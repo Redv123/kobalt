@@ -331,5 +331,18 @@ void checkDictionaryPanel(QApplication &app, QWidget &reader)
                         && word->geometry().right() < select->x(),
                 "A long word was not cut before the selector");
     }
+    {
+        // Qt ignores CSS image sizes; Japanese dicthtml symbols are 1em square.
+        const QString symbols =
+                "<a name='komu' /><b>komu</b><p><img src='a' style='display:inline-block;"
+                "width:1em;height:1em;'> </img>one<img width='5' src='b' "
+                "style='max-width:3em;width:2em;height:0.5em'>two</p></w>";
+        const auto sized = kobalt::DictionaryPanel::formatDefinition(symbols, 24);
+        require(sized.contains("<img width=\"24\" height=\"24\" src='a'")
+                        && sized.contains("<img height=\"12\" width='5' src='b'")
+                        && kobalt::DictionaryPanel::formatDefinition(symbols).contains(
+                                "<img src='a'"),
+                "Dictionary images sized in em did not get pixel sizes");
+    }
     reader.hide();
 }
