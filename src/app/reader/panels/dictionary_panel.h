@@ -52,7 +52,9 @@ public:
     QPair<int, int> definitionWord() const { return text->wordSelection(); }
 
     void dismiss();
-    static QString formatDefinition(const QString &html);
+    // Kobo entries become separate paragraphs. With `emPixels`, images sized
+    // in em get pixel sizes for that font size.
+    static QString formatDefinition(const QString &html, int emPixels = 0);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

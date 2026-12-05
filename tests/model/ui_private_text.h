@@ -349,6 +349,25 @@ inline void checkPrivateRichText()
         require(document.naturalWidth() == 2 * icon.width()
                         && imageBounds().size() == QSize(2 * icon.width(), icon.height()),
                 "Adjacent identical rich-text images collapsed into one object");
+        // An image rich text does not load keeps its space but draws nothing,
+        // never its object replacement character.
+        document.setHtml("<img src='dict:///02539.gif' width='19' height='61'>");
+        document.layout(400);
+        QImage blank(400, qMax(1, document.height()), QImage::Format_RGB32);
+        blank.fill(Qt::white);
+        {
+            QPalette palette;
+            palette.setColor(QPalette::WindowText, Qt::black);
+            QPainter painter(&blank);
+            document.draw(painter, blank.rect(), palette);
+        }
+        int ink = 0;
+        for (int y = 0; y < blank.height(); ++y)
+            for (int x = 0; x < blank.width(); ++x)
+                ink += blank.pixel(x, y) != qRgb(255, 255, 255);
+        require(ink == 0 && document.naturalWidth() == icon.width()
+                        && document.height() >= icon.height(),
+                "An unloaded rich-text image drew a placeholder or lost its size");
     }
 }
 

@@ -66,22 +66,34 @@ QImage inlineImage(const QTextCharFormat &format)
     const auto imageFormat = format.toImageFormat();
     const auto name = imageFormat.name();
     const QString prefix = QStringLiteral("data:image/png;base64,");
+    // An image that is not drawn keeps its declared space but stays blank.
+    // Otherwise its object replacement character would be drawn as text.
+    const auto blank = [&imageFormat] {
+        QImage image(qBound(1, qRound(imageFormat.width()), 1024),
+                     qBound(1, qRound(imageFormat.height()), 1024),
+                     QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        return image;
+    };
     // Only bounded, embedded PNGs are decoded. Rich text cannot read files or
     // make network requests, including while USB owns user storage.
     if (!name.startsWith(prefix) || name.size() > 1024 * 1024)
-        return {};
+        return blank();
     QByteArray bytes = QByteArray::fromBase64(name.mid(prefix.size()).toLatin1());
     QBuffer buffer(&bytes);
     buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer, "png");
     const auto size = reader.size();
     if (!size.isValid() || size.width() > 1024 || size.height() > 1024)
-        return {};
+        return blank();
     const int width =
             qBound(1, qRound(imageFormat.width() > 0 ? imageFormat.width() : size.width()), 1024);
     const int height = qBound(
             1, qRound(imageFormat.height() > 0 ? imageFormat.height() : size.height()), 1024);
-    return reader.read().scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const auto image = reader.read();
+    if (image.isNull())
+        return blank();
+    return image.scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
 
 } // namespace
