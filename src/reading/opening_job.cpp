@@ -345,13 +345,17 @@ void openCold(OpeningJob &job, OpeningState &state)
 void logOpeningPhases(const OpeningJob &job, const OpeningState &state)
 {
     const auto &outcome = state.outcome;
-    diagnostic("opening-phases",
-               { { "directory_ms", double(state.directoryMs) },
-                 { "hash_ms", double(state.hashMs) },
-                 { "model_load_ms", double(state.modelMs) },
-                 { "retained_book_hit", state.retainedHit },
-                 { "document_cache_hit",
-                   !state.retainedHit && outcome.ready() && job.engine->openedFromCache() } });
+    QJsonObject phases;
+    phases["directory_ms"] = double(state.directoryMs);
+    phases["hash_ms"] = double(state.hashMs);
+    phases["model_load_ms"] = double(state.modelMs);
+    phases["retained_book_hit"] = state.retainedHit;
+    // A chapter opening never reads the parsed-book cache: Hybrid tries it
+    // later for the whole book (`full-document-ready`).
+    if (!outcome.ready() || !job.engine->partOfBook())
+        phases["document_cache_hit"] =
+                !state.retainedHit && outcome.ready() && job.engine->openedFromCache();
+    diagnostic("opening-phases", phases);
     diagnostic("open-end",
                { { "elapsed_ms", state.timer.nsecsElapsed() / 1e6 },
                  { "failed", !outcome.ready() },
