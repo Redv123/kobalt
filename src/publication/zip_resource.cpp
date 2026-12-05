@@ -80,6 +80,17 @@ bool ZipResourceIndex::matches(QIODevice &source) const
     return zip::identity(source, current) && current == data_->file;
 }
 
+QStringList ZipResourceIndex::names() const
+{
+    QStringList out;
+    if (!data_)
+        return out;
+    out.reserve(int(data_->offsets.size()));
+    for (const int offset : data_->offsets)
+        out.append(QString::fromUtf8(memberName(data_->directory, offset)));
+    return out;
+}
+
 bool ZipResourceIndex::prepare(QIODevice &source)
 {
     if (matches(source))

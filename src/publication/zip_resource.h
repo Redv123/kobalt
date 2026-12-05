@@ -1,6 +1,7 @@
 #pragma once
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QIODevice>
 #include <memory>
 #include <vector>
@@ -28,6 +29,8 @@ public:
     bool matches(QIODevice &source) const;
     // A batch keeps the descriptor open, even if a parent directory moves.
     bool matchesPath(const QString &path) const;
+    // Member names in byte order, once an open has read the directory.
+    QStringList names() const;
 
 private:
     friend class ZipResource;

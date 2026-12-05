@@ -1,10 +1,18 @@
 #pragma once
 #include "platform/api/dictionary_service.h"
+#include <QHash>
 #include <QString>
 #include <QStringList>
+#include <atomic>
+#include <functional>
 #include <memory>
+class QObject;
 
 namespace kobalt {
+// Headwords that their own group names do not reach, with the members that hold
+// them. 彷徨う is only an alternative in さ迷う／彷徨う, filed in さ迷.html.
+using DictHtmlAliases = QHash<QString, QStringList>;
+
 // Reads a Kobo dicthtml archive directly. Entries are grouped into gzip HTML
 // members named by the first one or two characters of their headwords, and
 // each entry is a <w> element with an <a name="headword"> anchor. Encrypted
@@ -23,6 +31,9 @@ public:
     // False once a group member could not be decoded, as in an encrypted archive.
     bool readable() const;
 
+    // Entries for alias headwords are also read from the members named here.
+    void setAliases(DictHtmlAliases aliases);
+
     // The entries whose headword is exactly `word`, in Nickel's form: each entry
     // body followed by </w>. Empty when the word has no entry.
     QString definition(const QString &word);
@@ -38,4 +49,27 @@ private:
 // Headword spellings an anchor names: alternatives separated by ／, with and
 // without optional okurigana in full-width parentheses.
 QStringList dictHtmlHeadwords(const QString &anchor);
+
+// Reads every group member of `path` for its aliases. This inflates the whole
+// archive, so it belongs on a worker thread. `complete` is false when
+// `cancelled` stopped it or a member could not be read, as in an encrypted
+// archive.
+DictHtmlAliases scanDictHtmlAliases(const QString &path, const std::function<bool()> &cancelled,
+                                    bool *complete);
+// Size and modification time of `path`, which a saved alias list must match.
+// Empty when the file is missing.
+QByteArray dictHtmlArchiveKey(const QString &path);
+QByteArray encodeDictHtmlAliases(const DictHtmlAliases &aliases, const QByteArray &key);
+// False for another format, another archive key or damaged data.
+bool decodeDictHtmlAliases(const QByteArray &bytes, const QByteArray &key,
+                           DictHtmlAliases *aliases);
+
+// On an idle-priority worker thread, reads the aliases of `archive` from its
+// file in `cacheDirectory`, or scans the archive and saves them there. `done`
+// then runs on `context`'s thread, unless the returned flag was set or
+// `context` is gone. Setting the flag also stops a scan.
+std::shared_ptr<std::atomic_bool> loadDictHtmlAliases(const QString &archive,
+                                                      const QString &cacheDirectory,
+                                                      QObject *context,
+                                                      std::function<void(DictHtmlAliases)> done);
 } // namespace kobalt
