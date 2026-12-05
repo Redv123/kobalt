@@ -148,10 +148,7 @@ bool NickelPage::push(QWidget *content, Events events, Bars bars)
     page->setObjectName(content->objectName() + QStringLiteral("Page"));
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
-    content->setWindowFlags(Qt::Widget);
     content->setWindowModality(Qt::NonModal);
-    layout->addWidget(content);
-    content->show();
     content_ = content;
     QPointer<QWidget> shownPage = page, shownContent = content;
     auto leaving = std::move(events.leaving);
@@ -161,7 +158,13 @@ bool NickelPage::push(QWidget *content, Events events, Bars bars)
             leaving();
     };
     controller = new PageController(page, std::move(events), bars);
+    // Each new parent restyles the content and all its children with their
+    // style sheets: about 0.6 s for the reader on firmware 4.38. Nickel
+    // reparents the page into its stack, so the page goes in empty and the
+    // content is reparented once. Adding it also makes it a child widget.
     stack().push(stack().instance(), controller.data(), false);
+    layout->addWidget(content);
+    content->show();
     diagnostic("nickel-page-pushed",
                { { "page", page->objectName() },
                  { "title", page->property("showTitle").toBool() },

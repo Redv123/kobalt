@@ -105,13 +105,14 @@ void MainWindowController::push(AbstractController *controller, bool flag)
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // Firmware 6 prepares the controller before it loads and pushes the view.
     controller->viewWillAppear();
+#endif
     QWidget *view = loadedView(controller);
+    // Reparenting the view restyles every widget in it.
+    calls << QStringLiteral("pushView(%1)")
+                     .arg(view->findChildren<QWidget *>().isEmpty() ? "empty" : "filled");
     pages->addWidget(view);
     pages->setCurrentWidget(view);
-#else
-    QWidget *view = loadedView(controller);
-    pages->addWidget(view);
-    pages->setCurrentWidget(view);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     controller->viewWillAppear();
 #endif
     calls << QStringLiteral("navSection(%1)").arg(controller->navSection()) << bars(view);
@@ -191,6 +192,8 @@ void pushAndPop()
     check(container && container != view, "the content is in a page of its own");
     check(page.shown(), "the pushed page is shown");
     check(page.content() == view, "the content is in the page");
+    check(calls.contains("pushView(empty)") && !view->isWindow() && !view->isHidden(),
+          "the page enters Nickel's stack empty, then holds the shown content as a child");
     std::unique_ptr<QWidget> second(newPage());
     check(!page.push(second.get(), {}), "a second page is refused while one is pushed");
     check(!second->parentWidget(), "a refused content stays as it was");
