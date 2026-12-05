@@ -7,12 +7,13 @@
 class QFile;
 
 namespace kobalt {
-// One archive directory, bounded to 4 MiB and 4096 entries. It retains no
-// resource bytes or open files and is released with its publication owner.
+// One archive directory, bounded to 4 MiB and `maxEntries` entries, of an
+// archive followed by `trailing` bytes. It retains no resource bytes or open
+// files and is released with its owner.
 class ZipResourceIndex
 {
 public:
-    ZipResourceIndex();
+    explicit ZipResourceIndex(int maxEntries = 4096, qint64 trailing = 0);
     ~ZipResourceIndex();
     ZipResourceIndex(const ZipResourceIndex &) = delete;
     ZipResourceIndex &operator=(const ZipResourceIndex &) = delete;
@@ -21,6 +22,8 @@ private:
     friend class ZipResource;
     struct Data;
     std::unique_ptr<Data> data_;
+    int maxEntries_;
+    qint64 trailing_;
     bool prepare(QIODevice &source);
 };
 

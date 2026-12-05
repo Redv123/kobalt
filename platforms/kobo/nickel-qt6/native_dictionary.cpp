@@ -4,6 +4,7 @@
 #include "platforms/kobo/common/native_dictionary.h"
 #include "platforms/kobo/common/dictionary_selection.h"
 #include "dictionaries/cjk_lookup.h"
+#include "dictionaries/kobo_dicthtml.h"
 #include "support/diagnostics.h"
 #include <QCoreApplication>
 #include <QApplication>
@@ -119,6 +120,19 @@ struct Api
     }
 };
 
+// Nickel reports installed dictionaries by archive path or by suffix.
+QString archivePath(const QString &path, const QString &suffix)
+{
+    if (path.endsWith(QLatin1String(".zip")) && QFile::exists(path))
+        return path;
+    const QString folder = QStringLiteral("/mnt/onboard/.kobo/dict/");
+    for (const auto &name : { QStringLiteral("dicthtml") + suffix + QStringLiteral(".zip"),
+                              QStringLiteral("dicthtml-") + suffix + QStringLiteral(".zip") })
+        if (QFile::exists(folder + name))
+            return folder + name;
+    return {};
+}
+
 const Api &api()
 {
     static const Api value;
@@ -129,6 +143,10 @@ const Api &api()
 struct NativeDictionary::Data
 {
     QSharedPointer<QObject> parser;
+    // Reads unencrypted dictionaries without switching Nickel's shared parser,
+    // which costs over a second per lookup.
+    KoboDictHtml direct;
+    QString directAttempt;
     QHash<QString, QString> selected;
     bool usable = true;
 };
@@ -212,6 +230,7 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
     timer.start();
     qint64 setupMs = 0, probeMs = 0;
     int probes = 0, matched = -1;
+    bool directMiss = false;
     const auto &a = api();
     if (!data->parser)
         data->parser = a.parser();
@@ -252,6 +271,38 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
         return result;
     }
     const auto previous = a.active(parser);
+    // Try the archive itself first. Nickel's provider still answers words this
+    // finds no entry for, with its nearest entry, and encrypted archives.
+    const auto archive = archivePath(a.path(&dictionary), a.suffix(&dictionary));
+    if (archive != data->directAttempt) {
+        data->directAttempt = archive;
+        data->direct.open(archive);
+    }
+    if (data->direct.readable()) {
+        const qint64 resolved = timer.elapsed();
+        int found = -1;
+        const auto direct = data->direct.lookupAny(words, &found);
+        if (direct.received && found >= 0) {
+            result.word = direct.word;
+            result.html = direct.html;
+            result.received = result.restored = true;
+            if (a.equal(&previous, dictionary))
+                result.source = a.source(parser);
+            if (matchedIndex)
+                *matchedIndex = found;
+            result.elapsedMs = timer.elapsed();
+            diagnostic("dictionary-lookup",
+                       { { "elapsed_ms", double(result.elapsedMs) },
+                         { "direct", true },
+                         { "failed", false },
+                         { "candidates", int(words.size()) },
+                         { "matched", found },
+                         { "setup_ms", double(resolved) },
+                         { "probe_ms", double(result.elapsedMs - resolved) } });
+            return result;
+        }
+        directMiss = direct.received;
+    }
 
     // Provider initialization changes the shared parser. Keep the whole lookup
     // synchronous and restore it before returning to Nickel's event loop.
@@ -356,6 +407,7 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
                  { "failed", !result.error.isEmpty() },
                  { "candidates", int(words.size()) },
                  { "probes", probes },
+                 { "direct_miss", directMiss },
                  { "matched", matched },
                  { "setup_ms", double(setupMs) },
                  { "probe_ms", double(probeMs) } });
