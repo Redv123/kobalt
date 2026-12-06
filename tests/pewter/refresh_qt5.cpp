@@ -464,5 +464,32 @@ int main(int argc, char **argv)
                     && clean[3] == unsigned(reader.height()),
             "Strong changed the scheduled cleanup");
 
+    // Non-page-turn header and footer updates on i.MX keep separate rectangles
+    // instead of merging into a full-screen bounding box across the text body.
+    mtkIoctl = false;
+    setReaderRefreshWindow(&reader);
+    reader.setProperty("reader_refresh_backend", QByteArray("mxc_epdc_fb"));
+    reader.setProperty("reader_dark", false);
+    QWidget page(&reader);
+    page.setGeometry(reader.rect());
+    page.show();
+    requestRefresh(&page, RefreshIntent::ReadingText);
+    const QRect header(0, 0, reader.width(), 24);
+    const QRect footer(0, reader.height() - 24, reader.width(), 24);
+    const QRegion strips = QRegion(header) + footer;
+    updates.clear();
+    flushes = 0;
+    flushReader(&store, strips, reader.windowHandle(), {},
+                { { header, mtkText | fullMode }, { footer, mtkText | fullMode } });
+    require(flushes == 2 && updates.size() == 2,
+            "Header and footer strips on i.MX were not flushed separately");
+    require(updates[0][0] == 0 && updates[0][1] == 0 && updates[0][2] == unsigned(header.width())
+                    && updates[0][3] == unsigned(header.height()),
+            "Header strip update on i.MX did not match header bounds");
+    require(updates[1][0] == unsigned(footer.top()) && updates[1][1] == unsigned(footer.left())
+                    && updates[1][2] == unsigned(footer.width())
+                    && updates[1][3] == unsigned(footer.height()),
+            "Footer strip update on i.MX did not match footer bounds");
+
     std::puts("PASS: Qt5 refresh policy, sweep, drag and page turn strength checks");
 }

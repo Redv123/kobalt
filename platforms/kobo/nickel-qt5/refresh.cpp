@@ -195,7 +195,8 @@ static void flushReaderUsing(QBackingStore *store, const QRegion &region, QWindo
     // On MTK, every update of one reader paint is collected and sent as one
     // screen update when the flush ends; see singleUpdate.
     QList<QPair<QRegion, FlushFlags>> batch;
-    const bool batching = refreshBackend(readerWindow) == RefreshBackend::Mtk;
+    const auto backend = refreshBackend(readerWindow);
+    const bool batching = backend == RefreshBackend::Mtk;
     const bool strongTurn =
             batching && nextAnimationIoctl && refresh.strongPageTurn && !refresh.clean;
     auto submit = [&](const QRegion &damage, const FlushFlags &chosen) {
@@ -505,10 +506,12 @@ static void flushReaderUsing(QBackingStore *store, const QRegion &region, QWindo
             policyCoverage += entry.first;
         }
     }
+    const bool splitPanels = backend != RefreshBackend::Unknown;
     if (uniform && region.subtracted(policyCoverage).isEmpty()) {
         // Adjacent widget damage can form one QRegion rectangle while the
         // flag table still has several. Qt has finished painting all of them.
-        // Merge here, before MTK submits each rectangle separately.
+        // Merge adjacent damage per panel here, before MTK or i.MX submits
+        // each rectangle separately.
         const auto policy = policies[0].second == ((ordinaryPolicy(dark, wide) & ~full) | heuristic)
                 ? ordinaryPolicy(dark, wide)
                 : policies[0].second;
@@ -516,22 +519,25 @@ static void flushReaderUsing(QBackingStore *store, const QRegion &region, QWindo
         // UI damage keeps one rectangle per panel so unchanged gaps are not refreshed.
         const QRect keyboard = readerWindow->property("reader_keyboard_bounds").toRect();
         const bool keyboardDamage = !keyboard.isEmpty() && keyboard.contains(bounds);
-        QRegion damage;
-        FlushFlags selected;
-        if (pageTurn || direction || keyboardDamage
-            || refreshBackend(readerWindow) != RefreshBackend::Mtk) {
-            damage = bounds;
-            selected.append({ bounds, policy });
+        if (pageTurn || direction || keyboardDamage || !splitPanels) {
+            completedFlush(QRegion(bounds), { { bounds, policy } });
+        } else if (backend == RefreshBackend::Imx) {
+            // Firmware 4's i.MX backing store flushes the bounding rectangle of
+            // one flush call, so submit separate panels one at a time.
+            for (const auto &part : panelDamage(readerWindow, pageWidget, region, keyboardBounds))
+                completedFlush(QRegion(part), { { part, policy } });
         } else {
+            QRegion damage;
+            FlushFlags selected;
             for (const auto &part : panelDamage(readerWindow, pageWidget, region, keyboardBounds)) {
                 damage += part;
                 selected.append({ part, policy });
             }
+            completedFlush(damage, selected);
         }
-        completedFlush(damage, selected);
         return;
     }
-    if (compatible && !pageTurn && !direction && refreshBackend(readerWindow) == RefreshBackend::Mtk
+    if (compatible && !pageTurn && !direction && splitPanels
         && region.rectCount() > 1 && region.subtracted(policyCoverage).isEmpty()) {
         // Qt can include a window-sized policy rectangle even when its damage
         // has a gap. Submit each panel's painted region with policies clipped to it.

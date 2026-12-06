@@ -48,7 +48,8 @@ inline bool readerOwnsScreen(const QWidget *reader)
     const auto *modal = QApplication::activeModalWidget();
     if (reader->isWindow())
         return modal == reader;
-    if (modal && !detail::partOf(reader, modal))
+    if (modal && !detail::partOf(reader, modal)
+        && !modal->property("kobalt_opening_handoff").toBool())
         return false;
     if (const auto *popup = QApplication::activePopupWidget();
         popup && !detail::partOf(reader, popup))

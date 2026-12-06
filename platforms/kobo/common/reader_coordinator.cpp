@@ -1610,6 +1610,12 @@ void ReaderCoordinator::showReader()
             DiagnosticOperation showing("reader-show");
             guard->presentReader(reader);
         }
+        // The modal opening view stays up until the reader has painted its
+        // first frame into Nickel's backing store so closing it never exposes
+        // Nickel's previous screen. Mark the handoff so readerOwnsScreen()
+        // lets that first flush consume the book-open cleanup immediately.
+        if (guard->run.loading && guard->run.loading->window())
+            guard->run.loading->window()->setProperty("kobalt_opening_handoff", true);
         {
             // Finish deferred widget paints before removing the opening view.
             DiagnosticOperation painting("reader-first-paints");
