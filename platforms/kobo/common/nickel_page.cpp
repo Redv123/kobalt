@@ -148,13 +148,7 @@ bool NickelPage::push(QWidget *content, Events events, Bars bars)
     page->setObjectName(content->objectName() + QStringLiteral("Page"));
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
-    // Each new parent makes Qt work out the style sheets of every widget in
-    // the content again, about 400 ms for the reader on a Clara BW. Move it in
-    // one step: setWindowFlags and then addWidget would do that work twice.
-    content->setParent(page, Qt::Widget);
     content->setWindowModality(Qt::NonModal);
-    layout->addWidget(content);
-    content->show();
     content_ = content;
     QPointer<QWidget> shownPage = page, shownContent = content;
     auto leaving = std::move(events.leaving);
@@ -164,7 +158,15 @@ bool NickelPage::push(QWidget *content, Events events, Bars bars)
             leaving();
     };
     controller = new PageController(page, std::move(events), bars);
+    // Each new parent makes Qt work out the style sheets of every widget in
+    // the content again, about 400 ms for the reader on a Clara BW. Nickel
+    // reparents the page into its stack, so push the page empty first and then
+    // move the content in one step: setWindowFlags and then addWidget would do
+    // that work twice.
     stack().push(stack().instance(), controller.data(), false);
+    content->setParent(page, Qt::Widget);
+    layout->addWidget(content);
+    content->show();
     diagnostic("nickel-page-pushed",
                { { "page", page->objectName() },
                  { "title", page->property("showTitle").toBool() },

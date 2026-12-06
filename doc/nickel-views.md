@@ -154,6 +154,7 @@ class PageController : public QObject, public AbstractController { /* ... */ };
 - On fw6, `push` calls `viewWillAppear` before `loadView`, so the view does not exist yet in that first `viewWillAppear`. On fw4, `loadView` runs first.
 - Nickel deletes the controller with its view. Hold the controller in a `QPointer`, never delete it after a pop, and keep the `destroyed` handlers of the view and its children small: the widget tree is half destroyed when they run.
 - The meaning of `push`'s `bool` argument is not known. `false` works.
+- `pushView` reparents the view. When a widget's parent changes, Qt restyles the widget and every widget in it that has a style sheet, as it does for each `setParent` and `setWindowFlags`. Push a container while it is still empty, then add the content to it.
 
 ## Status bar and nav footer
 
