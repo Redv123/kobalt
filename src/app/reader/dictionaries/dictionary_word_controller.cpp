@@ -299,6 +299,14 @@ void DictionaryWordController::showVisit(const QRect &bounds, const QRect &area,
     dictionaryPanel->open(dictionaryVisit.query, dictionaryVisit.result, bounds,
                           !dictionaryHistory.isEmpty(), dictionaryVisit.page,
                           dictionaryVisit.definitionWord, area, vertical);
+    if (dictionaryPanel->isVisible()) {
+        paintPending = true;
+        QPointer<DictionaryWordController> guard(this);
+        ui::afterNextPaint(dictionaryPanel.built(), forCurrentVisit([guard] {
+                               if (guard)
+                                   guard->paintPending = false;
+                           }));
+    }
     updateLookupSavedState(record);
 }
 
@@ -308,6 +316,7 @@ void DictionaryWordController::cancelVisit()
         feedback->hide();
     ++selectionEpoch;
     pending = false;
+    paintPending = false;
     dictionaryVisit = {};
     dictionaryHistory.clear();
     lookupContext.clear();

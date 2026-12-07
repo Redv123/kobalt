@@ -1199,6 +1199,9 @@ const char *BookLifecycleController::prepareForStandby()
     // Standby pauses Qt timers, including the check that resumes a waiting exit.
     if (attempt.progress == ExitProgress::WaitingForSync && exitPending() && !window.asleep())
         return "exit-sync";
+    // Do not suspend mid-lookup or before a newly opened dictionary has painted.
+    if (!window.asleep() && writes.words.lookupActive())
+        return "dictionary-lookup";
     if (!window.asleep() && progressSync.completingNotice())
         return "sync-notice";
     // The preference writer can be idle while its GUI callback still

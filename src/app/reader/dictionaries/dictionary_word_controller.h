@@ -78,6 +78,8 @@ public:
 
     bool lookupPending() const { return pending; }
 
+    bool lookupActive() const { return pending || (paintPending && dictionaryPanel.shown()); }
+
     // Browser return can finish measuring a selection after a new visit has started.
     std::function<void()> forCurrentVisit(std::function<void()> ready);
 
@@ -132,6 +134,7 @@ private:
     void showWordNotice(const QString &text);
     quint64 selectionEpoch = 0;
     bool pending = false;
+    bool paintPending = false;
     DictionaryVisit dictionaryVisit;
     QVector<DictionaryVisit> dictionaryHistory;
     QString lookupContext, lookupPosition;
