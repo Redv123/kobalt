@@ -945,7 +945,7 @@ private:
     bool lookupVertical = false;
     bool restoringBrowserLookup = false;
     quint64 lookupEpoch = 0;
-    bool lookupPending = false;
+    bool lookupPending = false, dictionaryPaintPending = false;
     void dismissLookup(bool keepGesture = false);
     void dismissDictionary();
     void lookupSelection();

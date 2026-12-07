@@ -14,10 +14,11 @@ const char *const watchName = "kobaltPanelTiming";
 class PaintWatch final : public QObject
 {
 public:
-    PaintWatch(QWidget *widget, std::function<void()> painted)
+    PaintWatch(QWidget *widget, std::function<void()> painted, const char *name = nullptr)
         : QObject(widget), painted(std::move(painted))
     {
-        setObjectName(QString::fromLatin1(watchName));
+        if (name)
+            setObjectName(QString::fromLatin1(name));
         widget->installEventFilter(this);
     }
 
@@ -86,10 +87,13 @@ void PanelTiming::finish(QWidget *widget)
     for (auto *old : widget->findChildren<QObject *>(QString::fromLatin1(watchName),
                                                      Qt::FindDirectChildrenOnly))
         delete old;
-    new PaintWatch(widget, [total = total, step = step, fields = fields]() mutable {
-        fields["paint_ms"] = step.nsecsElapsed() / 1e6;
-        fields["total_ms"] = total.nsecsElapsed() / 1e6;
-        diagnostic("panel-open", fields, false);
-    });
+    new PaintWatch(
+            widget,
+            [total = total, step = step, fields = fields]() mutable {
+                fields["paint_ms"] = step.nsecsElapsed() / 1e6;
+                fields["total_ms"] = total.nsecsElapsed() / 1e6;
+                diagnostic("panel-open", fields, false);
+            },
+            watchName);
 }
 } // namespace kobalt::ui

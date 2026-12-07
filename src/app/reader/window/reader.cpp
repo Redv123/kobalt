@@ -2304,6 +2304,7 @@ void Reader::dismissLookup(bool keepGesture)
     dismissLinks();
     ++lookupEpoch;
     lookupPending = false;
+    dictionaryPaintPending = false;
     restoringBrowserLookup = false;
     dictionaryVisit = {};
     dictionaryHistory.clear();
@@ -2366,6 +2367,15 @@ void Reader::showDictionaryVisit(bool record)
     dictionaryPanel->open(dictionaryVisit.query, dictionaryVisit.result, lookupBounds,
                           !dictionaryHistory.isEmpty(), dictionaryVisit.page,
                           dictionaryVisit.definitionWord, readingCardArea(), lookupVertical);
+    if (dictionaryPanel->isVisible()) {
+        dictionaryPaintPending = true;
+        QPointer<Reader> guard(this);
+        const auto epoch = lookupEpoch;
+        kobalt::ui::afterNextPaint(dictionaryPanel, [guard, epoch] {
+            if (guard && guard->lookupEpoch == epoch)
+                guard->dictionaryPaintPending = false;
+        });
+    }
     updateLookupSavedState(record);
 }
 
@@ -4148,6 +4158,11 @@ bool Reader::flushBeforeStandby()
         return false;
     // Standby pauses Qt timers, including the check that resumes a waiting exit.
     if (exitProgress == ExitProgress::WaitingForSync && exitPending && !lifecycleHidden)
+        return false;
+    // Do not suspend mid-lookup or before a newly opened dictionary has painted.
+    if (!lifecycleHidden
+        && (lookupPending
+            || (dictionaryPaintPending && dictionaryPanel && dictionaryPanel->isVisible())))
         return false;
     auto *notice = dynamic_cast<KosyncNotice *>(kosyncDialog.data());
     if (!lifecycleHidden && notice && notice->completing())
