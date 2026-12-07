@@ -529,6 +529,25 @@ void Reader::clearAnnotationDraft()
     settleQuickAnnotations();
 }
 
+void Reader::dismissTransientAnnotation(bool cancelDrag)
+{
+    if (!annotationDraft || !annotationPopover || annotationSaving)
+        return;
+    if (cancelDrag && annotationDrag.active())
+        finishAnnotationDrag(true);
+    if (annotationMode && !quickAnnotations())
+        return;
+    if (annotationDrag.active() || noteEditor || removeDialog)
+        return;
+    if (annotationDraft->range().start.isEmpty() && annotationDraft->editingId().isEmpty()
+        && !annotationPopover->isVisible()) {
+        if (quickAnnotations() && annotationMode)
+            settleQuickAnnotations();
+        return;
+    }
+    clearAnnotationDraft();
+}
+
 void Reader::annotationTap(QPoint point)
 {
     if (annotationSaving || session->busy() || lifecycleHidden || services.suspended()

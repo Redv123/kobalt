@@ -248,6 +248,7 @@ private:
                                  std::function<void()> reject = {}, bool keepStart = false);
     void prepareAnnotation(bool leave = false, std::function<void()> after = {});
     void clearAnnotationDraft();
+    void dismissTransientAnnotation(bool cancelDrag = false);
     bool annotationMenuSelectionEnabled() const;
     void syncAnnotationControls();
     void saveAnnotation(bool leave = false, std::function<void()> after = {});

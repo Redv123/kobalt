@@ -819,6 +819,7 @@ bool Reader::applyKosyncPosition(const QString &position)
                     return;
                 QString notice = error;
                 if (error.isEmpty()) {
+                    dismissTransientAnnotation(false);
                     syncCoordinator->acceptRemote(session->state().value("position").toString());
                     // Both writes are queued on the profile writer thread, which
                     // runs them in queue order, so the position lands before the

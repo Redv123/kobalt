@@ -917,6 +917,7 @@ void Reader::sleepReader(bool externalScreenVisible)
     kobalt::storage::checkpointProfile();
     flushDiagnostics(1000);
     closeSearch();
+    dismissTransientAnnotation(true);
     dismissLookup();
     hideKosyncOpening();
     dismissKosyncEditors();
@@ -1712,8 +1713,10 @@ void Reader::hideEvent(QHideEvent *event)
     // definition page ready for when its full-screen view closes.
     restoringBrowserLookup = property("kobalt_native_browser").toBool() && dictionaryPanel
             && !dictionaryPanel->isHidden();
-    if (!restoringBrowserLookup)
+    if (!restoringBrowserLookup) {
+        dismissTransientAnnotation(true);
         dismissLookup();
+    }
     kobalt::diagnostic("reader-hidden");
     if (light)
         lightPopup->hide();
@@ -1818,8 +1821,10 @@ void Reader::resizeEvent(QResizeEvent *)
                   { "resize_pending", resizePending } });
     }
     lightPopup->hide();
-    if (!restoringBrowserLookup)
+    if (!restoringBrowserLookup) {
+        dismissTransientAnnotation(true);
         dismissLookup();
+    }
     if (marksActions) {
         marksActions->setGeometry(rect());
         marksActions->fitCard();
@@ -2283,6 +2288,7 @@ void Reader::goToPassage(const QString &target, bool pinnedShortcut)
         return;
     }
     pendingPassage = origin;
+    dismissTransientAnnotation(false);
     dismissLookup();
     dismissControls();
     refresh();
@@ -3504,6 +3510,7 @@ void Reader::turnPage(int direction, quint32 sourceTime, bool userInput, ui::Inp
                 annotationShowActionsPending = false;
             annotationPopover->hide();
         }
+        dismissTransientAnnotation(false);
         ++savedHighlightEpoch;
     } else {
         turnStarted.invalidate();

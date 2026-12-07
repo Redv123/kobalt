@@ -12192,6 +12192,57 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
         QTRY_VERIFY(!fixture.visible("annotationPopover") && !annotate->isChecked());
 
         if (!zen) {
+            const QPoint bodyLater = later - QPoint(0, page->topHeight());
+            const auto sleepAndWake = [&] {
+                fixture.window.readerWindow()->sleepReader();
+                fixture.window.readerWindow()->prepareWake();
+                fixture.window.readerWindow()->wakeReader();
+                QTRY_VERIFY(!fixture.state().value("busy").toBool());
+            };
+            const auto turnAwayAndBack = [&] {
+                QVERIFY(fixture.turnPage(1));
+                QTRY_VERIFY(!fixture.state().value("busy").toBool());
+                QVERIFY(fixture.turnPage(-1));
+                QTRY_VERIFY(!fixture.state().value("busy").toBool());
+            };
+
+            // Sleeping during a dictionary lookup clears both the dictionary and its selection.
+            QVERIFY(fixture.selectWord(page, later));
+            QTRY_VERIFY(fixture.visible("selectionLookup"));
+            QVERIFY(fixture.press("selectionLookup"));
+            QTRY_VERIFY(fixture.visible("dictionary"));
+            QVERIFY(!page->annotationHandleRect(false).isEmpty());
+            sleepAndWake();
+            QTRY_VERIFY(!fixture.visible("dictionary"));
+            QVERIFY(!annotate->isChecked());
+            QVERIFY(page->annotationHandleRect(false).isEmpty());
+            QVERIFY(!page->annotationContains(bodyLater));
+            turnAwayAndBack();
+            QVERIFY(page->annotationHandleRect(false).isEmpty());
+            QVERIFY(!page->annotationContains(bodyLater));
+
+            // Sleeping during a quick selection clears the menu, draft highlight and mode.
+            QVERIFY(fixture.selectWord(page, later));
+            QTRY_VERIFY(fixture.visible("annotationSave"));
+            QVERIFY(annotate->isChecked());
+            QVERIFY(!page->annotationHandleRect(false).isEmpty());
+            sleepAndWake();
+            QTRY_VERIFY(!fixture.visible("annotationPopover") && !annotate->isChecked());
+            QVERIFY(page->annotationHandleRect(false).isEmpty());
+            QVERIFY(!page->annotationContains(bodyLater));
+            turnAwayAndBack();
+            QVERIFY(page->annotationHandleRect(false).isEmpty());
+            QVERIFY(!page->annotationContains(bodyLater));
+
+            // Turning the page also ends a quick selection instead of leaving a lingering draft.
+            QVERIFY(fixture.selectWord(page, later));
+            QTRY_VERIFY(fixture.visible("annotationSave"));
+            QVERIFY(annotate->isChecked());
+            turnAwayAndBack();
+            QTRY_VERIFY(!fixture.visible("annotationPopover") && !annotate->isChecked());
+            QVERIFY(page->annotationHandleRect(false).isEmpty());
+            QVERIFY(!page->annotationContains(bodyLater));
+
             // Dismissing page actions ends a quick selection just like the marking menu.
             for (int i = 0; i < 3; ++i) {
                 QVERIFY(fixture.turnPage(1));
@@ -12209,6 +12260,37 @@ printf '[{"file":"%s.png","scene":"%s"}]' "$3" "$KOBALT_GALLERY_CAPTURE" > "$2/p
             QVERIFY(fixture.click(page, QPoint(10, page->height() / 2)));
             QTRY_VERIFY(!fixture.visible("annotationPopover") && !annotate->isChecked());
             QVERIFY(page->annotationHandleRect(false).isEmpty());
+
+            // A blocked Extend to next page returns to the previous page and keeps the quick draft.
+            const int origin = fixture.state().value("page").toInt();
+            QVERIFY(fixture.turnPage(1));
+            QTRY_VERIFY(!fixture.state().value("busy").toBool());
+            const auto nextEdges = fixture.pageEdges();
+            QVERIFY(!nextEdges.first.rectangles.isEmpty());
+            const QPoint nextFirst = nextEdges.first.rectangles.first().center()
+                    + QPoint(0, page->topHeight());
+            QVERIFY(fixture.selectWord(page, nextFirst));
+            QTRY_VERIFY(fixture.visible("annotationSave"));
+            QVERIFY(fixture.press("annotationSave"));
+            QTRY_COMPARE(fixture.stored("highlights.json", "highlights").size(), 2);
+            QTRY_VERIFY(!fixture.visible("annotationPopover") && !annotate->isChecked());
+            QVERIFY(fixture.turnPage(-1));
+            QTRY_VERIFY(!fixture.state().value("busy").toBool());
+            QCOMPARE(fixture.state().value("page").toInt(), origin);
+            QVERIFY(fixture.selectWord(page, word + QPoint(0, page->topHeight())));
+            QTRY_VERIFY(fixture.visible("annotationSave"));
+            QTRY_VERIFY(page->annotationHandleRect(false).width()
+                        > page->annotationHandleRect(true).width());
+            QVERIFY(fixture.click(page, page->annotationHandleRect(false).center()));
+            QTRY_VERIFY(fixture.visible("annotationExtendNextPage"));
+            QVERIFY(fixture.press("annotationExtendNextPage"));
+            QTRY_VERIFY(fixture.visible("annotationPageActionFailed"));
+            QCOMPARE(fixture.state().value("page").toInt(), origin);
+            QVERIFY(page->annotationContains(word));
+            QTRY_VERIFY(fixture.visible("annotationSave"));
+            QVERIFY(annotate->isChecked());
+            QVERIFY(fixture.press("annotationCancel"));
+            QTRY_VERIFY(!fixture.visible("annotationPopover") && !annotate->isChecked());
         }
     }
 
