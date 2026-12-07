@@ -500,6 +500,25 @@ void Reader::clearAnnotationDraft()
     settleQuickAnnotations();
 }
 
+void Reader::dismissTransientAnnotation(bool cancelDrag)
+{
+    if (!annotation || annotation->saving())
+        return;
+    if (cancelDrag && annotation->dragging())
+        finishAnnotationDrag(true);
+    if (annotation->mode() && !quickAnnotations())
+        return;
+    if (annotation->dragging() || annotation->noteOpen() || annotationOverlays.removeDialog)
+        return;
+    if (annotation->draft.range().start.isEmpty() && annotation->draft.editingId().isEmpty()
+        && !annotationOverlays.popover.shown()) {
+        if (quickAnnotations() && annotation->mode())
+            settleQuickAnnotations();
+        return;
+    }
+    clearAnnotationDraft();
+}
+
 void Reader::annotationTap(QPoint point)
 {
     if (annotation->saving() || session->busy() || lifecycleHidden || services.lifecycle.suspended()

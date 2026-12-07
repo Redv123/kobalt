@@ -60,6 +60,7 @@ public:
         std::function<void()> refresh;
         std::function<void()> flashAfterDismissal;
         std::function<void()> savePosition;
+        std::function<void()> clearTransientAnnotation;
     };
 
     KosyncController(QWidget &surface, ReadingBook &book, const QJsonObject &preferences);

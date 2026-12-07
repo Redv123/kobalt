@@ -604,6 +604,7 @@ private:
     void finishAnnotationDrag(bool cancelled);
     void selectionResolved();
     void clearAnnotationDraft();
+    void dismissTransientAnnotation(bool cancelDrag = false);
     bool annotationMenuSelectionEnabled() const;
     void syncAnnotationControls();
     void saveAnnotation(std::function<void(const QString &)> after = {});

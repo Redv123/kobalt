@@ -400,6 +400,7 @@ void Reader::sleepReader(bool externalScreenVisible)
     hostLifecycle->checkpointForSleep();
     flushDiagnostics(1000);
     closeSearch();
+    dismissTransientAnnotation(true);
     endLookup();
     progressSync->dismissForSleep();
     refreshRenderNotice();
@@ -1286,8 +1287,10 @@ void Reader::hideEvent(QHideEvent *event)
     // A native browser temporarily covers the lookup. Keep the same word and
     // definition page ready for when its full-screen view closes.
     restoringBrowserLookup = platform::NativeBrowser::activeFor(this) && !dictionaryPanel.hidden();
-    if (!restoringBrowserLookup)
+    if (!restoringBrowserLookup) {
+        dismissTransientAnnotation(true);
         endLookup();
+    }
     kobalt::diagnostic("reader-hidden");
     if (light)
         lightPopup->hide();
@@ -1450,8 +1453,10 @@ void Reader::resizeEvent(QResizeEvent *event)
                              { "resize_pending", resizePending } });
     }
     lightPopup->hide();
-    if (!restoringBrowserLookup)
+    if (!restoringBrowserLookup) {
+        dismissTransientAnnotation(true);
         endLookup();
+    }
     updateAppearanceHeader();
     placeOverlays();
     if (isVisible() && !page->image.isNull() && bodySize() != page->image.size()
@@ -1873,6 +1878,7 @@ void Reader::finishJump(bool search, QAbstractButton *source)
     if (search) {
         closeSearch();
     } else {
+        dismissTransientAnnotation(false);
         dismissLookup();
         dismissControls();
     }
@@ -1890,6 +1896,7 @@ void Reader::completePendingJump()
         topControls->hide();
         updateOrientationBlock();
     } else if (pending == PendingJumpDismiss::Controls) {
+        dismissTransientAnnotation(false);
         dismissLookup();
         hideControls(true);
     }
@@ -3139,6 +3146,7 @@ void Reader::turnPage(int direction, quint32 sourceTime, bool userInput, ui::Inp
                 annotationShowActionsPending = false;
             annotationOverlays.popover.hideIfBuilt();
         }
+        dismissTransientAnnotation(false);
         annotation->cancelSavedGeometry();
     } else {
         turnStarted.invalidate();

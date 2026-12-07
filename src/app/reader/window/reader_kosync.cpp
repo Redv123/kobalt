@@ -36,6 +36,7 @@ void Reader::buildKosync()
     callbacks.savePosition = [this] {
         hostLifecycle->queueCheckpoint(BookLifecycleController::Report::Snapshot);
     };
+    callbacks.clearTransientAnnotation = [this] { dismissTransientAnnotation(false); };
     progressSync->initialize(*page, services.integrations, services.hardware.brand,
                              services.hardware.deviceName, services.lifecycle.monotonicMilliseconds,
                              std::move(callbacks));
