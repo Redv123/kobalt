@@ -4,6 +4,7 @@
 #include "support/strings.h"
 #include "platforms/kobo/common/native_dictionary.h"
 #include "platforms/kobo/common/dictionary_selection.h"
+#include "platforms/kobo/common/direct_dictionary_cache.h"
 #include "dictionaries/cjk_lookup.h"
 #include "dictionaries/kobo_dicthtml.h"
 #include "support/cjk_text.h"
@@ -150,18 +151,9 @@ struct NativeDictionary::Data
     QSharedPointer<QObject> parser;
     // Reads unencrypted dictionaries without switching Nickel's shared parser,
     // which costs over a second per lookup.
-    KoboDictHtml direct;
-    QString directAttempt;
-    // Set to stop the alias load of the current archive.
-    std::shared_ptr<std::atomic_bool> aliasLoad;
+    nickel::DirectDictionaryCache direct;
     QHash<QString, QString> selected;
     bool usable = true;
-
-    ~Data()
-    {
-        if (aliasLoad)
-            aliasLoad->store(true);
-    }
 };
 
 NativeDictionary::NativeDictionary() : data(std::make_unique<Data>()) { }
@@ -203,6 +195,7 @@ bool NativeDictionary::select(const QString &book, const QString &id, QString *e
         return false;
     }
     data->selected.insert(book, id);
+    data->direct.clearCached();
     return true;
 }
 
@@ -244,6 +237,17 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
     qint64 setupMs = 0, probeMs = 0;
     int probes = 0, matched = -1;
     bool directMiss = false;
+    QString directCheckedArchive;
+    const QString aliasCacheDir = QStringLiteral(KOBALT_CONFIG_DIR "/cache/dictionary-aliases");
+    const QString selectedId = data->selected.value(book);
+    if (data->direct.matches(book, selectedId)) {
+        directCheckedArchive = data->direct.cached.archive;
+        if (data->direct.lookup(this, aliasCacheDir, data->direct.cached, words, timer,
+                                timer.elapsed(), result, matchedIndex, directMiss))
+            return result;
+        if (!data->direct.direct.readable())
+            data->direct.clearCached();
+    }
     const auto &a = api();
     if (!data->parser)
         data->parser = a.parser();
@@ -289,51 +293,21 @@ DictionaryResult NativeDictionary::lookupAny(const QString &book, const QStringL
     // that is missing is reported at once: its nearest entry is an unrelated
     // word, and asking Nickel costs about two seconds.
     const auto archive = archivePath(a.path(&dictionary), a.suffix(&dictionary));
-    if (archive != data->directAttempt) {
-        data->directAttempt = archive;
-        if (data->aliasLoad)
-            data->aliasLoad->store(true);
-        data->aliasLoad.reset();
-        data->direct.open(archive);
-    }
-    if (data->direct.readable()) {
-        const qint64 resolved = timer.elapsed();
-        int found = -1;
-        const auto direct = data->direct.lookupAny(words, &found);
-        // Alternative spellings in another group are found once the aliases load.
-        // Only Japanese dictionaries are known to file spellings that way, so the
-        // first CJK lookup in an archive starts the load, which may scan it.
-        // An encrypted archive is usually unreadable by now; otherwise its scan
-        // stops at the first group.
-        if (!data->aliasLoad && data->direct.readable() && containsCjkWordText(words.first()))
-            data->aliasLoad = loadDictHtmlAliases(
-                    archive, QStringLiteral(KOBALT_CONFIG_DIR "/cache/dictionary-aliases"), this,
-                    [this, archive](DictHtmlAliases aliases) {
-                        if (data->directAttempt == archive)
-                            data->direct.setAliases(std::move(aliases));
-                    });
-        if (direct.received && (found >= 0 || containsCjkWordText(words.first()))) {
-            result.word = direct.word;
-            result.html = direct.html;
-            if (found < 0)
-                result.error = strings::get("error.no_definition_found");
-            result.received = result.restored = true;
-            if (a.equal(&previous, dictionary))
-                result.source = a.source(parser);
-            if (matchedIndex)
-                *matchedIndex = found;
-            result.elapsedMs = timer.elapsed();
-            diagnostic("dictionary-lookup",
-                       kobalt::qt::object({ { "elapsed_ms", double(result.elapsedMs) },
-                                            { "direct", true },
-                                            { "failed", found < 0 },
-                                            { "candidates", int(words.size()) },
-                                            { "matched", found },
-                                            { "setup_ms", double(resolved) },
-                                            { "probe_ms", double(result.elapsedMs - resolved) } }));
+    if (archive != directCheckedArchive && data->direct.open(archive)) {
+        const nickel::DirectDictionaryCache::Entry entry{
+            book,
+            selectedId,
+            result.language,
+            result.dictionary,
+            result.dictionaryId,
+            archive,
+            a.equal(&previous, dictionary) ? a.source(parser) : QString()
+        };
+        if (data->direct.lookup(this, aliasCacheDir, entry, words, timer, timer.elapsed(), result,
+                                matchedIndex, directMiss)) {
+            data->direct.cached = entry;
             return result;
         }
-        directMiss = direct.received;
     }
 
     // Provider initialization changes the shared parser. Keep the whole lookup
