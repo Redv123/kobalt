@@ -185,8 +185,7 @@ int main(int argc, char **argv)
     parser.addVersionOption();
     parser.addOption(
             { "profile", "Directory for settings, library and reading progress.", "directory" });
-    parser.addOption(
-            { "library", "Folder containing EPUB books.", "directory", "/mnt/us/documents" });
+    parser.addOption({ "library", "Folder containing EPUB books.", "directory" });
     parser.addOption({ "assets", "Runtime asset bundle.", "directory",
                        QDir(QCoreApplication::applicationDirPath()).filePath("assets") });
     parser.addOption({ "book", "Open this EPUB after starting.", "file" });
