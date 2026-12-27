@@ -6,6 +6,7 @@
 #  include <QFile>
 #endif
 #include "dictionary.h"
+#include "services.h"
 #include "assets/assets.h"
 #include "assets/bundled_fonts.h"
 #include "app/about/about_page.h"
@@ -19,7 +20,6 @@
 #ifdef KOBALT_KINDLE_NATIVE_TESTING
 #  include "captures.h"
 #  include "tests/integration/kindle/input_checks.h"
-#  include "services.h"
 #  include "device.h"
 #  include "engine/engine_worker.h"
 #  include <QSemaphore>
@@ -312,6 +312,10 @@ int main(int argc, char **argv)
             return 2;
         }
     }
+    const auto dictionaries = kindle::userDictionaries(paths.directory);
+    mainthread::blocking("Create Kindle dictionary directory");
+    if (!QDir().mkpath(dictionaries))
+        qWarning() << "Cannot create Kindle dictionary directory" << dictionaries;
     auto fonts = engineFontInputs(assets, {}, profile + "/fonts");
     fonts.sources.sideloadDirectories.append(QStringLiteral("/mnt/us/fonts"));
     auto placeholder = interfaceFont.family();
