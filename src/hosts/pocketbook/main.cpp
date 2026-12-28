@@ -294,8 +294,12 @@ public:
             }
             if (!transfer.active() && launcher && currentWidget() == launcher)
                 launcher->setFocus();
-            pendingBooks |= books;
-            refreshTransferredBooks();
+            if (books) {
+                // Home can stop the receiver before the user opens PocketBook Library.
+                requestBookScan(bookFolder + "/Kobalt");
+                pendingBooks = true;
+                refreshTransferredBooks();
+            }
         };
         const auto preferences = controller.preferences();
         libraryEnabled = preferences.value("pocketbook_standalone_mode").toBool();
@@ -384,7 +388,7 @@ public:
             homeReturn.setOrigin(HomeReturn::Origin::Reader);
             reader->returnHome = [this] {
                 if (tryingLibrary)
-                    controller.close();
+                    controller.window()->close();
                 else
                     backgroundBook();
             };
@@ -1230,12 +1234,11 @@ private:
 
     void refreshTransferredBooks()
     {
-        if (!pendingBooks || closing || qApp->applicationState() != Qt::ApplicationActive)
+        if (!pendingBooks || closing || !(libraryEnabled || tryingLibrary)
+            || qApp->applicationState() != Qt::ApplicationActive)
             return;
         pendingBooks = false;
-        requestBookScan(bookFolder + "/Kobalt");
-        if (libraryEnabled || tryingLibrary)
-            store.scan();
+        store.scan();
     }
 
     void showIntegration(bool fromLibrary)
@@ -1274,8 +1277,9 @@ private:
         }
         if (!missing.isEmpty())
             store.addFolders(missing);
-        else if (store.index().settings.checkAtStart)
+        else if (pendingBooks || store.index().settings.checkAtStart)
             store.scan();
+        pendingBooks = false;
     }
 
     void saveIntegration(bool fromLibrary, IntegrationChoices initial, IntegrationChoices selected)

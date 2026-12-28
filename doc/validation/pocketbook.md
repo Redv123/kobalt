@@ -63,11 +63,13 @@ An extra Applications tile named `@._kobalt` can appear after copying the launch
 
 ## Launcher
 
-With Show Kobalt Library off, choose Try Library. Open a book, then tap Back to return to the shelf. Check that More > System Integration still shows the Library setting off. Relaunch Kobalt and verify that the menu appears. Test Exit Kobalt, hardware Back and a tap outside the menu on separate launches. Each should close the task. Enable Show Kobalt Library and verify that a fresh launch opens the shelf directly.
+With Show Kobalt Library off, choose Try Library. Open a book, reach the end and tap Back. Check that the finish prompt appears before returning to the shelf. Check that More > System Integration still shows the Library setting off. Relaunch Kobalt and verify that the menu appears. Test Exit Kobalt, hardware Back and a tap outside the menu on separate launches. Each should close the task. Enable Show Kobalt Library and verify that a fresh launch opens the shelf directly.
 
 ## Wi-Fi transfer
 
 With Show Kobalt Library off, open Kobalt from Applications. Choose Transfer Books offline and verify that the Wi-Fi picker opens. Cancel and check that no receiver starts. Try again, connect and verify that the QR code appears. On an existing Wi-Fi connection, check that it opens directly. Transfer two EPUBs and tap Done. Check that the menu returns and both titles appear in PocketBook Library without a manual scan.
+
+With both folders already indexed and automatic checks off, transfer a new title from the launcher and choose Try Library. Check that the shelf includes it. Complete another upload and press physical Home before Done. Open PocketBook Library without returning to Kobalt and check for the new book.
 
 Repeat from More in Kobalt Library with automatic checks off. Verify that Done refreshes the shelf. Disconnect Wi-Fi during another upload and confirm that only completed books remain. Check that normal standby resumes.
 
