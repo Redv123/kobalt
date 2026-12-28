@@ -6,7 +6,7 @@
 #include <QStringList>
 
 namespace kobalt {
-enum class BookProtection { None, Kobo, Other, Unavailable };
+enum class BookProtection { None, Kobo, Other, Unknown, Unavailable };
 
 // The scan thread keeps this with its read-only connection for one scan.
 class BookProtectionSchema
@@ -71,7 +71,9 @@ inline BookProtection bookProtection(const QSqlDatabase &database, const QString
             const int type = query.value(0).toInt(&valid);
             // Tolino uses 1 for Adobe, 2 for Kobo, 4 for Tolino encryption,
             // 8 for no DRM and 16 for a watermark. Unknown flags stay native.
-            if (!valid || type < 0 || (type & ~26) != 0)
+            if (!valid || type < 0 || (type & ~31) != 0)
+                return BookProtection::Unknown;
+            if (type & (1 | 4))
                 return BookProtection::Other;
             kobo = kobo || (type & 2);
         }

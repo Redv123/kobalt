@@ -2,6 +2,7 @@
 #include "hosts/kobo/common/native_symbol.h"
 #include "support/strings.h"
 #include "hosts/kobo/common/native_ui.h"
+#include "hosts/kobo/common/window_presentation.h"
 #include <QApplication>
 #include <QUrl>
 #include <QWidget>
@@ -98,6 +99,11 @@ bool nativePageButtonsRotated()
     if (!direction)
         return false;
     return (direction > 0) != nativeInvertedPageButtons();
+}
+
+nickel::HandoffEnd nickel::nativeHandoffEnd()
+{
+    return HandoffEnd::NativeLoader;
 }
 
 bool nativeReaderSleepScreenAvailable()

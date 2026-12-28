@@ -401,6 +401,43 @@ struct Parents : QObject
     }
 };
 
+// A native switch can keep the hidden reader in its page after the
+// handoff takes over. Never show the old frame on the next push.
+void keepHandoffPage()
+{
+    auto *nickel = MainWindowController::sharedInstance();
+    auto *home = nickel->currentView();
+    auto page = std::make_unique<NickelPage>();
+    QPointer<QWidget> host = page->open({});
+    QPointer<QWidget> reader = new QWidget(host);
+    Parents watcher;
+    reader->installEventFilter(&watcher);
+    QPixmap frame(host->size());
+    frame.fill(Qt::white);
+    for (int book = 0; book < 2; ++book) {
+        check(page->place(reader), "place the reader before the native switch");
+        reader->show();
+        check(page->holdForSwitch(frame) && page->canRetire(), "hold the handoff page");
+        nickel->pages->setCurrentWidget(home);
+        check(!page->retire(), "a stale appearance callback cannot retire a covered page");
+        nickel->pages->setCurrentWidget(host);
+        nickel->coverTop();
+        check(!page->retire(), "a power view prevents handoff reuse");
+        nickel->uncoverTop();
+        const auto shown = page->handoffShown();
+        page = page->retire();
+        deliverDeletes();
+        check(page && shown && host && reader && reader->isHidden() && !watcher.changes
+                      && reader->parentWidget() == host && nickel->currentView() == home,
+              "Nickel gets its stack back without moving the reader");
+        check(page->open({}) == host && !host->findChild<QWidget *>("recentBookFrame"),
+              "a reused page has no previous handoff frame");
+    }
+    nickel->clear();
+    deliverDeletes();
+    check(!host && !reader, "a stack clear deletes the unused prepared reader");
+}
+
 // Switching books keeps the same stack page through the save and open.
 void switchInPlace()
 {
@@ -416,6 +453,7 @@ void switchInPlace()
               "the old page stays on the stack without a live book");
         check(nickel->currentView() == host && host->findChild<QWidget *>("recentBookFrame"),
               "the previous frame covers the switch");
+        check(!page.canRetire(), "a Kobalt switch keeps its page on the stack");
         const bool opening = action == "reuse" || action == "rebuild";
         if (opening) {
             if (action == "rebuild") {
@@ -659,6 +697,7 @@ void runChecks(int argc, char **argv)
     prepareBeforeOpen();
     reuseOnNextPage();
     keepPoppedPage();
+    keepHandoffPage();
     switchInPlace();
     libraryRoundTrip();
     homeAfterReaderClose();

@@ -229,7 +229,15 @@ void ReaderUiTests::openingLogoLayout()
                      QColor(Qt::red));
             illustrated->showFallback(OpeningFallback::Protected, {});
             QCOMPARE(progress->geometry(), track);
-            QCOMPARE(status->geometry(), hint->geometry());
+            QVERIFY(progress->isHidden());
+            auto *lock = dialog->findChild<QWidget *>("openingLock");
+            QVERIFY(lock && !lock->isHidden());
+            const auto offset = (layout::handoffHint.y() - layout::hint.y()) * factor
+                    + qRound(layout::handoffOffset * factor);
+            QVERIFY(qAbs(status->y() - hint->y() - offset) <= 1);
+            QCOMPARE(status->height(), hint->height());
+            const auto row = lock->geometry().united(status->geometry());
+            QVERIFY(qAbs(row.center().x() - hint->geometry().center().x()) <= 1);
             QVERIFY(dialog->findChild<QLabel *>("openingBrand")->isHidden());
         }
     }
@@ -249,14 +257,14 @@ void ReaderUiTests::openingHandoffLayout_data()
                     << dark << protectedBook << false;
 }
 
-// Native handoff keeps the logo, completed bar and status anchors in both themes.
+// Native handoff keeps the logo and groups the redirect with its caption in both themes.
 void ReaderUiTests::openingHandoffLayout()
 {
     QFETCH(bool, dark);
     QFETCH(bool, protectedBook);
     QFETCH(bool, resources);
-    for (const auto screen : { QSize(1072, 1448), QSize(1448, 1072), QSize(720, 1600),
-                               QSize(1480, 720), QSize(320, 480) }) {
+    for (const auto screen : { QSize(1264, 1680), QSize(1072, 1448), QSize(1448, 1072),
+                               QSize(720, 1600), QSize(1480, 720), QSize(320, 480) }) {
         QWidget owner;
         auto opening = createOpening(&owner, { { "dark_mode", dark } }, test::makeHostPresentation);
         auto *view = opening->window();
@@ -269,49 +277,61 @@ void ReaderUiTests::openingHandoffLayout()
         auto *hint = view->findChild<QLabel *>("openingHint");
         auto *redirect = view->findChild<QWidget *>("openingRedirect");
         QVERIFY(redirect && !redirect->isVisible());
-        const auto barRect = bar->geometry(), hintRect = hint->geometry();
+        const auto hintRect = hint->geometry();
         const int labelCenter = label->geometry().center().y();
         // Deliver deferred show and resize work before measuring the handoff.
         QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateLater);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateRequest);
         QCoreApplication::processEvents();
-        const auto brand = protectedBook ? QString() : QStringLiteral("Tolino");
+        const auto brand = dark ? QStringLiteral("Tolino") : QStringLiteral("Kobo");
         opening->showFallback(
                 protectedBook ? OpeningFallback::Protected : OpeningFallback::Remembered, brand);
         QCoreApplication::processEvents();
-        QCOMPARE(bar->geometry(), barRect);
-        QCOMPARE(hint->geometry(), hintRect);
-        QCOMPARE(label->geometry().center().y(), labelCenter);
-        QVERIFY(bar->isVisible() && hint->isVisible() && redirect->isVisible());
-        QCOMPARE(bar->value(), 100);
-        opening->setProgress(80);
-        QCOMPARE(bar->value(), 100);
+        QVERIFY(hint->geometry().top() >= hintRect.top());
+        QVERIFY(label->geometry().center().y() > labelCenter);
+        QVERIFY(view->rect().contains(hint->geometry()));
+        auto *lock = view->findChild<QWidget *>("openingLock");
+        if (protectedBook) {
+            QVERIFY(lock && lock->isVisible());
+            QVERIFY(lock->geometry().right() < hint->x());
+            QVERIFY(qAbs(lock->geometry().center().y() - hint->geometry().center().y()) <= 1);
+            const auto caption = lock->geometry().united(hint->geometry());
+            QVERIFY(qAbs(caption.center().x() - view->rect().center().x()) <= 1);
+            QVERIFY(view->rect().contains(caption));
+        } else {
+            QVERIFY(!lock);
+        }
+        QVERIFY(bar->isHidden() && hint->isVisible() && redirect->isVisible());
+        opening->showProgress(80);
+        opening->prepareControls({}, OpeningControls::Slow);
+        QVERIFY(bar->isHidden());
         QCOMPARE(label->text(),
-                 protectedBook ? strings::get("opening.native")
-                               : strings::get("opening.native_brand").arg("Tolino"));
+                 (protectedBook ? strings::get("opening.drm_handoff")
+                                : strings::get("opening.native_brand"))
+                         .arg(brand));
         QCOMPARE(hint->text(),
-                 QLocale().toUpper(
-                         protectedBook ? strings::get("opening.protected")
-                                       : strings::get("opening.remembered_brand").arg("Tolino")));
+                 QLocale().toUpper(protectedBook
+                                           ? strings::get("opening.drm_notice")
+                                           : strings::get("opening.remembered_brand").arg(brand)));
         QVERIFY(ui::interfaceTextWidth(hint->text(), hint->font()) <= hint->width());
         QVERIFY(view->rect().contains(label->geometry()));
         QVERIFY(view->rect().contains(redirect->geometry()));
         QVERIFY(redirect->geometry().right() < label->geometry().left());
-        QVERIFY(label->geometry().bottom() < bar->geometry().top());
+        QVERIFY(label->geometry().bottom() < hint->geometry().top());
         const auto row = redirect->geometry().united(label->geometry());
         QVERIFY(qAbs(row.center().x() - view->rect().center().x()) <= 1);
         QVERIFY(view->findChild<QLabel *>("openingBrand")->isVisible());
         opening->showFallback(resources ? OpeningFallback::Resources : OpeningFallback::Failure,
-                              brand);
+                              protectedBook ? QString() : brand);
         QVERIFY(!redirect->isVisible() && !bar->isVisible() && !hint->isVisible());
+        QVERIFY(!lock || !lock->isVisible());
         auto *failure =
                 dynamic_cast<ui::ChoiceModal *>(view->findChild<QWidget *>("openingFailure"));
         QVERIFY(failure && failure->isVisible());
         QCOMPARE(failure->descriptionLabel()->text(),
-                 resources ? strings::get("opening.resources_detail")
-                         : protectedBook
-                         ? strings::get("opening.failed_detail")
-                         : strings::get("opening.failed_detail_brand").arg("Tolino"));
+                 resources               ? strings::get("opening.resources_detail")
+                         : protectedBook ? strings::get("opening.failed_detail")
+                                         : strings::get("opening.failed_detail_brand").arg(brand));
     }
 }
 

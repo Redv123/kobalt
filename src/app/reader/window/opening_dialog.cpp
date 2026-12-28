@@ -52,22 +52,20 @@ protected:
     }
 };
 
-class OpeningDialog::OpeningRedirect final : public QWidget
+class OpeningDialog::OpeningIcon final : public QWidget
 {
 public:
-    explicit OpeningRedirect(QWidget *parent) : QWidget(parent)
-    {
-        setObjectName("openingRedirect");
-        hide();
-    }
+    OpeningIcon(QWidget *parent, ui::ControlIcon icon) : QWidget(parent), icon(icon) { hide(); }
 
 protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
-        ui::paintOpeningIcon(painter, ui::ControlIcon::Redirect, rect(),
-                             palette().color(QPalette::WindowText));
+        ui::paintOpeningIcon(painter, icon, rect(), palette().color(QPalette::WindowText));
     }
+
+private:
+    ui::ControlIcon icon;
 };
 
 OpeningDialog::OpeningDialog(QWidget *background, bool dark, PresentationFactory makePresentation,
@@ -141,7 +139,8 @@ void OpeningDialog::prepareControls(const QJsonObject &preferences, OpeningContr
     label = new ui::InterfaceLabel(strings::get("opening.loading"), this);
     label->setObjectName("openingLabel");
     label->setAlignment(Qt::AlignCenter);
-    redirect = new OpeningRedirect(this);
+    redirect = new OpeningIcon(this, ui::ControlIcon::Redirect);
+    redirect->setObjectName("openingRedirect");
     progress = new OpeningProgress(this);
     progress->setObjectName("openingProgress");
     progress->setRange(0, 100);
@@ -231,22 +230,28 @@ void OpeningDialog::showFallback(OpeningFallback state, const QString &readerBra
     automatic = state == OpeningFallback::Protected || state == OpeningFallback::Remembered;
     const bool protectedBook = state == OpeningFallback::Protected;
     hintTimer.stop();
-    progress->setVisible(automatic);
-    if (automatic)
-        setProgress(progress->maximum());
+    progress->hide();
     redirect->setVisible(automatic);
     cancel->hide();
     if (automatic) {
-        label->setText(readerBrand.isEmpty()
-                               ? strings::get("opening.native")
-                               : strings::get("opening.native_brand").arg(readerBrand));
-        const auto hintText = protectedBook ? strings::get("opening.protected")
+        const auto message = protectedBook ? strings::get("opening.drm_handoff")
+                                           : strings::get("opening.native_brand");
+        label->setText(readerBrand.isEmpty() ? strings::get("opening.native")
+                                             : message.arg(readerBrand));
+        const auto hintText = protectedBook ? strings::get("opening.drm_notice")
                 : readerBrand.isEmpty()     ? strings::get("opening.remembered")
                                         : strings::get("opening.remembered_brand").arg(readerBrand);
         hint->setText(QLocale().toUpper(hintText));
     } else {
         label->setText(strings::get("opening.failed"));
     }
+    if (protectedBook && !lock) {
+        lock = new OpeningIcon(this, ui::ControlIcon::Lock);
+        lock->setObjectName("openingLock");
+        platform::textRefresh(lock);
+    }
+    if (lock)
+        lock->setVisible(protectedBook);
     hint->setVisible(automatic);
     brand->setVisible(automatic && cover.isNull());
     label->setVisible(automatic);
@@ -371,8 +376,8 @@ void OpeningDialog::layoutWidgets()
     if (!progress)
         return;
     namespace opening = ui::metrics::opening;
-    const auto place = [this](QWidget *widget, const QRectF &rect) {
-        widget->setGeometry(placed(rect, lift));
+    const auto place = [this](QWidget *widget, const QRectF &rect, int offset = 0) {
+        widget->setGeometry(placed(rect, lift + offset));
     };
     const auto textStyle = [this](QLabel *widget, qreal pixels, bool italic, int minimum = 1) {
         const auto font = ui::brandFont(qMax(minimum, qRound(pixels * scale())), italic);
@@ -393,10 +398,15 @@ void OpeningDialog::layoutWidgets()
     // A caption in capitals, like the reader's other captions.
     ui::captionLabel(hint, qMax(phone ? int(ui::px(22)) : 1, qRound(opening::hintText * scale())));
     lift = centringLift();
-    place(hint, opening::hint);
+    const int messageOffset = automatic ? qRound(opening::handoffOffset * scale()) : 0;
+    place(hint, automatic ? opening::handoffHint : opening::hint, messageOffset);
     progress->setFixedHeight(qMax(1, qRound(opening::progress.height() * scale())));
     place(brand, fallback && !automatic ? opening::failureBrand : opening::brand);
-    place(label, fallback && !automatic ? opening::failureLabel : opening::label);
+    place(label,
+          automatic          ? opening::handoffLabel
+                  : fallback ? opening::failureLabel
+                             : opening::label,
+          messageOffset);
     place(progress, opening::progress);
     if (phone) {
         for (auto *text : { label, hint }) {
@@ -413,6 +423,8 @@ void OpeningDialog::layoutWidgets()
     }
 
     if (automatic) {
+        if (hint->y() <= label->geometry().bottom())
+            hint->move(hint->x(), label->geometry().bottom() + 1);
         const int gap = qMax(1, qRound(opening::handoffGap * scale()));
         int iconSize = label->font().pixelSize();
         const int padding = 2 * qMax(1, qRound(2 * scale()));
@@ -425,9 +437,20 @@ void OpeningDialog::layoutWidgets()
             iconSize = label->font().pixelSize();
             textWidth = ui::interfaceTextWidth(label->text(), label->font()) + padding;
         }
-        while (ui::interfaceTextWidth(hint->text(), hint->font()) > hint->width()
+        const bool protectedBook = lock && !lock->isHidden();
+        const int lockSize = protectedBook ? qMax(1, qRound(hint->height() * 0.72)) : 0;
+        const int inset = protectedBook ? lockSize + gap / 2 + padding : 0;
+        while (ui::interfaceTextWidth(hint->text(), hint->font()) + inset > hint->width()
                && hint->font().pixelSize() > 1)
             ui::captionLabel(hint, hint->font().pixelSize() - 1);
+        if (protectedBook) {
+            ui::setLook(hint, ui::looks::caption(hint->font().pixelSize()).inked(ui::Tone::Ink));
+            const int captionWidth = ui::interfaceTextWidth(hint->text(), hint->font()) + padding;
+            const int left = (width() - lockSize - gap / 2 - captionWidth) / 2;
+            lock->setGeometry(left, hint->y() + (hint->height() - lockSize) / 2, lockSize,
+                              lockSize);
+            hint->setGeometry(left + lockSize + gap / 2, hint->y(), captionWidth, hint->height());
+        }
         auto row = label->geometry();
         row.setWidth(iconSize + gap + textWidth);
         row.moveCenter(QPoint(width() / 2, row.center().y()));
@@ -464,7 +487,11 @@ ui::ChoiceModal *OpeningDialog::failure(OpeningFallback state, const QString &br
                                 { strings::get("opening.go_back"), "openingBack" },
                                 { strings::get("opening.try_native"), "openingNative" });
     failureDialog->setObjectName("openingFailure");
-    connect(failureDialog->primaryButton(), &QPushButton::clicked, this, &QDialog::accept);
+    connect(failureDialog->primaryButton(), &QPushButton::clicked, this, [this, brand] {
+        // A manual retry is a handoff, but a failed open does not prove DRM.
+        showFallback(OpeningFallback::Remembered, brand);
+        accept();
+    });
     connect(failureDialog->secondaryButton(), &QPushButton::clicked, this, &QDialog::reject);
     failureDialog->dismissed = [this] { reject(); };
     for (auto *widget : failureDialog->findChildren<QWidget *>())

@@ -33,6 +33,9 @@ inline ReaderBookRoute classifyBookAccess(const QString &identity, BookAccess &a
     }
     case BookProtection::Other:
         return ReaderBookRoute::Protected;
+    case BookProtection::Unknown:
+        // Keep the native handoff without claiming the book has DRM.
+        return ReaderBookRoute::Remembered;
     case BookProtection::Unavailable:
         return ReaderBookRoute::Unsupported;
     }

@@ -1,10 +1,17 @@
 #pragma once
 #include <QPointer>
+#include <QPixmap>
 #include <QWidget>
 #include <functional>
 #include <memory>
 
 // Classic nested namespaces: Qt 5.2's moc reads this header.
+namespace kobalt {
+namespace platform {
+class BookHandoff;
+}
+} // namespace kobalt
+
 namespace kobalt {
 namespace nickel {
 class PageController;
@@ -75,7 +82,9 @@ public:
     bool showLibrary(QWidget *library);
     // Keep the last frame on the page while the book or shelf closes.
     // A parked reader can stay here until the next place() or a stack clear.
-    bool holdForSwitch();
+    bool holdForSwitch(const QPixmap &handoff = {});
+
+    std::shared_ptr<platform::BookHandoff> handoffShown() const { return handoffStart; }
 
     // Pops the page but keeps it, with its hidden content, as the prepared page
     // of the returned object. The content keeps its parent, so Qt does not
@@ -103,6 +112,7 @@ private:
     QPointer<QWidget> pending;
     QPointer<QWidget> page, content_;
     QPointer<QWidget> heldFrame, heldReader;
+    std::shared_ptr<platform::BookHandoff> handoffStart;
     // The content of an opened page, for Nickel's removal of that page.
     std::shared_ptr<QPointer<QWidget>> placed;
     QPointer<PageController> controller;

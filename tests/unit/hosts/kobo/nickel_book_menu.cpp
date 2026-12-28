@@ -443,9 +443,6 @@ int main(int argc, char **argv)
     }
     kobalt::LibraryOpening locked;
     locked.reader = kobalt::RecentReader::Nickel;
-    kobalt::chooseReaderForOpening(identity, locked);
-    require(!kobalt::readerChoice(&fields, true) && kobalt::readerChoice(&fields, true),
-            "A locked book overrides the Kobalt default for one opening only");
     kobalt::chooseReaderForOpening(identity + ".other", locked);
     require(kobalt::readerChoice(&fields, true), "Do not divert a different book to Nickel");
     kobalt::chooseReaderForOpening(identity);
@@ -486,6 +483,37 @@ int main(int argc, char **argv)
     require(kobalt::readerChoice(&fields, true, &selected) && !selected.tap.press.isValid()
                     && !selected.tap.release.isValid(),
             "an automatic reopening cannot reuse a previous tap");
+
+    const auto sideload = identity;
+    for (bool authorized : { true, false }) {
+        identity = QStringLiteral("purchased-book");
+        QApplication::sendEvent(&tile, &press);
+        QApplication::sendEvent(&tile, &release);
+        locked.tap = kobalt::takeOpeningTap();
+        kobalt::chooseReaderForOpening(identity, locked);
+        if (authorized) {
+            require(!kobalt::readerChoice(&fields, true, &selected)
+                            && selected.reader == kobalt::RecentReader::Nickel
+                            && locked.tap.release.isValid()
+                            && selected.tap.release == locked.tap.release,
+                    "The purchase goes to Nickel with its original release");
+            require(kobalt::readerChoice(&fields, true),
+                    "The purchase overrides the default only once");
+        }
+        // Simulate cancellation by skipping the purchase handoff.
+        identity = sideload;
+        QElapsedTimer start;
+        start.start();
+        QApplication::sendEvent(&tile, &press);
+        QApplication::sendEvent(&tile, &release);
+        require(kobalt::readerChoice(&fields, true, &selected)
+                        && selected.reader == kobalt::RecentReader::Kobalt
+                        && selected.tap.press.isValid() && !(selected.tap.press < start)
+                        && selected.tap.release.isValid()
+                        && !(selected.tap.release < selected.tap.press),
+                "The sideloaded book gets its own tap and loading deadline");
+    }
+
     QApplication::sendEvent(&tile, &press);
     QApplication::sendEvent(&tile, &release);
     highlight.start();
@@ -557,8 +585,8 @@ int main(int argc, char **argv)
                                                              { 4, Protection::Other },
                                                              { 3, Protection::Other },
                                                              { 18, Protection::Kobo },
-                                                             { 32, Protection::Other },
-                                                             { -1, Protection::Other } }) {
+                                                             { 32, Protection::Unknown },
+                                                             { -1, Protection::Unknown } }) {
         query.prepare("UPDATE tolino_contentItem SET contentProtectionType=?");
         query.addBindValue(sample.first);
         require(query.exec(), "change protection metadata");
@@ -567,9 +595,10 @@ int main(int argc, char **argv)
         require(metadata() == sample.second,
                 "protection types distinguish encryption from watermarks");
         const auto route = kobalt::readerBookRoute(&fields);
-        require(route
-                        == (sample.second == Protection::None ? kobalt::ReaderBookRoute::Direct
-                                                              : kobalt::ReaderBookRoute::Protected),
+        const auto expected = sample.second == Protection::None ? kobalt::ReaderBookRoute::Direct
+                : sample.second == Protection::Unknown ? kobalt::ReaderBookRoute::Remembered
+                                                       : kobalt::ReaderBookRoute::Protected;
+        require(route == expected,
                 "opening route rechecks protection metadata without file replacement");
         require(kobalt::readerBookCandidateRoute(&fields) == route,
                 "candidate cannot bypass protection metadata");

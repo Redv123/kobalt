@@ -918,8 +918,9 @@ void ReaderCoordinator::showReader()
             && readerPage && readerPage->content() == run.reader) {
             // Keep Nickel's bars hidden through the drain and the next opening.
             const bool returning = libraryTab::requested() && !homeNavigation.pending();
-            const bool switching =
-                    (returning || !recentTarget.isEmpty()) && readerPage->holdForSwitch();
+            const bool switching = (returning || !recentTarget.isEmpty())
+                    && readerPage->holdForSwitch(
+                            recentTarget.isEmpty() ? QPixmap{} : switchFrame(recentReader));
             const bool keep = !switching && bindings_.keepReaderPage && readerPage->canRetire();
             auto next = switching || keep ? nullptr : std::make_unique<NickelPage>();
             auto *host = switching ? readerPage->heldPage()
@@ -1426,21 +1427,63 @@ void ReaderCoordinator::presentReader(QWidget *reader)
 void ReaderCoordinator::releaseReaderPage()
 {
     if (!run.reader && readerPage && readerPage->heldPage() && preparedControls) {
-        // The previous book has already released its controls. A cancelled
-        // switch can keep them just as a normal close does.
+        // The reader has released the book. As on a normal close, keeping
+        // its page avoids restyling the hidden controls on firmware 4.
         if (!updating && !lifecycle->blocked() && !lifecycle->draining
-            && !NativeLifecycle::suspended())
-            preparedPage = readerPage->parkHeldReader();
+            && !NativeLifecycle::suspended()) {
+            DiagnosticOperation parking("reader-page-park");
+            preparedPage = bindings_.keepReaderPage && readerPage->canRetire()
+                    ? readerPage->retire()
+                    : readerPage->parkHeldReader();
+        }
         if (!preparedPage)
             preparedControls.reset();
     }
     readerPage.reset();
 }
 
-void ReaderCoordinator::openingInNickel()
+void ReaderCoordinator::openingInNickel(const LibraryOpening &opening,
+                                        const std::function<void()> &open)
 {
-    if (activeCoordinator && activeCoordinator->idle())
-        activeCoordinator->releaseIdleBook();
+    auto *coordinator = activeCoordinator.data();
+    if (!coordinator || !coordinator->idle())
+        return open();
+    coordinator->releaseIdleBook();
+    // Only a locked selection from Kobalt needs feedback here. Nickel has
+    // authorized the volume and still owns the original opening arguments.
+    if (opening.reader != RecentReader::Nickel || NativeLifecycle::suspended()
+        || coordinator->lifecycle->blocked())
+        return open();
+    if (auto view = coordinator->nickelHandoff())
+        return withHandoffCover(*view->window(), open, opening.handoffShown, nativeHandoffEnd());
+    open();
+}
+
+QPixmap ReaderCoordinator::switchFrame(RecentReader destination)
+{
+    if (destination == RecentReader::Nickel) {
+        if (auto view = nickelHandoff())
+            return view->window()->grab();
+    }
+    return {};
+}
+
+std::unique_ptr<ReaderOpeningView> ReaderCoordinator::nickelHandoff()
+{
+    const auto *interface = environment_.interface();
+    if (!interface)
+        return {};
+    for (auto *window : QApplication::topLevelWidgets()) {
+        if (!window->isVisible() || !window->inherits("MainWindowView"))
+            continue;
+        const auto preferences =
+                storage::readPreferencesOnly(environment_.paths.preferences()).object;
+        auto view = interface->createOpening(window, preferences,
+                                             readerHostServices().display.presentation);
+        view->showFallback(OpeningFallback::Protected, readerBrandName(readerBrand()));
+        return view;
+    }
+    return {};
 }
 
 void ReaderCoordinator::releaseIdleBook()
