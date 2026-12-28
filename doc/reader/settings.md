@@ -82,7 +82,7 @@ On Kobo, Tolino and PocketBook, System starts with System Integration. You can c
   - Choices apply when Settings closes and persist across books. They resolve generic font families and books without embedded fonts. Named publisher fonts and embedded fonts keep precedence, and a reading font selected in Text keeps its override for non-code text.
 - Dictionaries: browse, install and remove downloaded dictionaries. This tab is available on Kindle, PocketBook, Android and in the desktop app's Fill window mode.
 - Styling: Words and Letters, Paragraphs, Page Breaks, Book Beautifier and Book Content group the book-formatting choices.
-  - Under Words and Letters, [Justification](typography.md#styling) offers Classic (the default) and Smart. Select either to see the same passage laid out that way.
+  - Under Words and Letters, [Justification mode](typography.md#styling) offers Classic (the default) and Smart (Experimental). Select either to see the same passage laid out that way.
   - Open [Lines below text](typography.md#lines-below-text) under Words and Letters.
 - Sync: account, book matching and sync mode. On Kobo, Kindle and PocketBook, [Automatic sync](sync.md#automatic-and-manual-sync) includes sleep and wake and the Wi-Fi choice for sync while reading.
 - System: Each row has an icon beside its title. Unsupported options remain visible and explain why they are disabled.

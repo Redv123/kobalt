@@ -484,6 +484,8 @@ inline QMap<QString, QString> makeScreenshotTitles()
         { "styling-widows-avoid", "Widows and orphans: avoid both" },
         { "styling-widows-allow", "Widows and orphans: allow both" },
         { "styling-word-spacing", "Word spacing preview" },
+        { "styling-justification", "Justification: Classic" },
+        { "styling-justification-smart", "Justification: Smart (Experimental)" },
         { "styling-hanging-punctuation", "Hanging punctuation: off" },
         { "styling-hanging-punctuation-on", "Hanging punctuation: on" },
         { "styling-ruled-lines", "Lines below text: off" },

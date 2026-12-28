@@ -344,6 +344,7 @@ void DesktopTests::advancedText()
     QVERIFY(fixture.press("settingsJustificationClose"));
     QTRY_VERIFY(!fixture.visible("settingsJustificationPopup"));
     QCOMPARE(justification->caption(), strings::get("settings.justification_smart").toUpper());
+    captureMode("summary");
     QVERIFY(reveal("settingsJustificationTracking"));
     auto *tracking =
             dynamic_cast<ui::CaptionButton *>(fixture.widget("settingsJustificationTracking"));

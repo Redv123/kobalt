@@ -434,6 +434,8 @@ void tour(Fixture &fixture, const QString &name, bool screenshots)
         for (const auto &[row, popup, suffix] :
              { std::tuple{ "settingsWordSpacing", "settingsWordSpacingPopup",
                            "styling-word-spacing" },
+               std::tuple{ "settingsJustification", "settingsJustificationPopup",
+                           "styling-justification" },
                std::tuple{ "settingsHangingPunctuation", "settingsHangingPunctuationPopup",
                            "styling-hanging-punctuation" },
                std::tuple{ "settingsRuledLines", "settingsRuledLinesPopup", "styling-ruled-lines" },
@@ -460,6 +462,11 @@ void tour(Fixture &fixture, const QString &name, bool screenshots)
                 QVERIFY(fixture.click(slider, slider->rect().center()));
             } else {
                 QVERIFY(scene(suffix));
+            }
+            if (QString(row) == "settingsJustification") {
+                QVERIFY(fixture.press("settingsJustification_smart"));
+                QVERIFY(scene("styling-justification-smart"));
+                QVERIFY(fixture.press("settingsJustification_classic"));
             }
             if (QString(row) == "settingsHangingPunctuation") {
                 QVERIFY(fixture.press("settingsHangingPunctuation_on"));
