@@ -51,6 +51,7 @@ function(kobalt_regressions group)
             target_link_libraries(kobalt-${name}-tests PRIVATE kobalt-regression-runtime Qt6::Core)
         elseif(check STREQUAL "native_sync_network")
             target_sources(kobalt-${name}-tests PRIVATE "${KOBALT_ROOT}/src/hosts/kobo/common/native_sync_network.cpp"
+                "${KOBALT_ROOT}/src/hosts/kobo/common/book_transfer_session.cpp"
                 "${KOBALT_ROOT}/src/hosts/kobo/common/native_sync_network.h"
                 "${KOBALT_ROOT}/src/hosts/kobo/common/window_presentation.cpp"
                 "${KOBALT_ROOT}/src/hosts/kobo/common/native_font_scale.cpp"
@@ -245,7 +246,7 @@ function(kobalt_regressions group)
         endif()
         if(check STREQUAL "nickel_book_menu")
             set(arguments "${test_book};$<TARGET_FILE:kobalt-document-fixture>")
-        elseif(check STREQUAL "alternate_layout" OR check STREQUAL "pocketbook_home_progress" OR check STREQUAL "native_lifecycle")
+        elseif(check STREQUAL "alternate_layout" OR check STREQUAL "pocketbook_home_progress" OR check STREQUAL "native_lifecycle" OR check STREQUAL "transfer_server")
             set(arguments "${test_book}")
         endif()
         set(test_timeout 120)
@@ -300,7 +301,7 @@ kobalt_regressions(model
     render/page_refresh_regions render/preview_paint render/screen_refresh
     publication/plain_archive
     reading/reading_progress
-    library/library
+    library/library library/transfer_server
     sync/kosync sync/sync_coordinator
     reading/annotation_draft reading/chapter_progress reading/style_sample_cache
     storage/preview_store

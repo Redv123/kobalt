@@ -10,6 +10,7 @@
 #include "library_catalogue.h"
 #include "local_book_path.h"
 #include "native_lifecycle.h"
+#include "native_network_state.h"
 #include "orientation.h"
 #include "platform/api/display_refresh.h"
 #include "platform/api/reader_refresh.h"
@@ -200,6 +201,25 @@ LibrarySession::LibrarySession(storage::Paths paths, EngineFontInputs fonts, QSt
         returnedEarly = true;
     });
     connect(&controller, &ReaderLifecycleController::closed, this, &LibrarySession::closed);
+}
+
+void LibrarySession::setTransferAction(
+        std::function<library::TransferDialog *(QWidget *, const QString &)> show,
+        std::function<bool()> available)
+{
+    observeTransferWifi(start, [this](bool connected) {
+        if (start->libraryShown())
+            start->library()->refreshTransferAvailability(connected);
+    });
+    start->setTransferAction({ [this, show](QWidget *parent) {
+                                  return show(parent, store.index().restrictedFolder);
+                              },
+                               [this, available] {
+                                   if (!store.fixedFolderSelected())
+                                       return strings::get("transfer.checking");
+                                   return available() ? QString()
+                                                      : strings::get("transfer.offline");
+                               } });
 }
 
 QString LibrarySession::bookIdentity() const

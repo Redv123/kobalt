@@ -29,6 +29,10 @@ public:
 
     const Index &index() const { return fixed ? *fixed : data; }
 
+    // restrictedFolder is also a privacy barrier while the scanner decides
+    // which shelf to show. It isn't a write destination until selected.
+    bool fixedFolderSelected() const { return folderSelected; }
+
     quint64 indexRevision() const { return revision; }
 
     QString coverPath(const QString &name) const;
@@ -105,6 +109,7 @@ private:
     std::unique_ptr<Index> fixed;
     QHash<QString, QString> hostCovers;
     QString preferredFolder;
+    bool folderSelected = false;
     bool inScope(const QString &key) const;
     bool canEdit(const QString &key) const;
     QSet<QString> editedBooks, removedFolders;

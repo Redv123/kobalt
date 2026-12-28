@@ -502,7 +502,7 @@ public:
             return;
         }
 #endif
-        watchSettings(candidate, [](QWidget *view) {
+        watchSettings(candidate, [owner = QPointer<ReaderCoordinator>(candidate)](QWidget *view) {
             kobalt::nickel::installKobaltSettings(
                     view,
                     { alternativeEnabled, setAlternativeFromNickel, kobalt::libraryTab::saved,
@@ -511,6 +511,10 @@ public:
                       [] { return environment().grayscaleConfirmed; },
                       [](bool on, std::function<void(bool)> done) {
                           environment().saveSystemGrayscale(on, std::move(done));
+                      },
+                      [owner] { return owner && owner->bookTransferAvailable(); },
+                      [owner](QWidget *parent) {
+                          return owner ? owner->showBookTransfer(parent) : nullptr;
                       } });
         });
         cancelStartupFailure();

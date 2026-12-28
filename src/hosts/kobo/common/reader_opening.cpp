@@ -96,7 +96,7 @@ bool ReaderCoordinator::begin(const RetainOpening &retainOpening, LibraryOpening
 {
     QElapsedTimer openingStarted;
     openingStarted.start();
-    if (updating)
+    if (updating || !transfer.isNull())
         return true;
 #ifdef KOBALT_PACKAGE_READER
     // The asset check runs after every start and can take a while. Until it

@@ -1,5 +1,7 @@
 #pragma once
 #include "ui/controls/panel.h"
+#include "transfer_action.h"
+#include <QPointer>
 #include "library/library_index.h"
 #include "platform/api/keyboard_controller.h"
 #include "platform/api/reader_update.h"
@@ -57,7 +59,7 @@ public:
 
     bool settingsOpen() const { return general != nullptr; }
 
-    bool canCaptureForSleep() const { return !settingsOpen(); }
+    bool canCaptureForSleep() const { return !settingsOpen() && transferDialog.isNull(); }
 
     void prepareForSleep();
     void finishSettingsForOpen(QObject *host, std::function<void(bool)> ready);
@@ -99,6 +101,8 @@ public:
     CheckForUpdate checkForUpdate;
     UpdateChannelPreference updatePreference;
     std::function<void()> addFolder, openFile, rescan, exitApp, openPocketBookIntegration;
+    TransferAction transfer;
+    void refreshTransferAvailability(bool connected = true);
     std::function<LibrarySettings *()> createSettings;
     bool exitToHome = false;
     std::function<void(const Settings &settings)> settingsChanged;
@@ -142,6 +146,7 @@ private:
     QJsonObject savedPreferences;
     bool preferencesRead = false;
     bool moreSheetWords = false;
+    QPointer<TransferDialog> transferDialog;
     WordList *wordList = nullptr;
     WordPage *wordPage = nullptr;
     void showWords();

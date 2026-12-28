@@ -11,6 +11,10 @@
 class QStackedWidget;
 
 namespace kobalt {
+namespace library {
+class TransferDialog;
+}
+
 namespace shell {
 class StartScreen;
 }
@@ -63,6 +67,11 @@ public:
 
     // A Nickel book reset saved data but no reader could show it.
     void showRecoveryNotice(ReaderNotice notice);
+    void
+    setTransferAction(std::function<library::TransferDialog *(QWidget *, const QString &)> show,
+                      std::function<bool()> available);
+
+    void rescanBooks() { store.scan(); }
 
     // Between Nickel's sleep and wake.
     bool sleeping() const { return asleep; }

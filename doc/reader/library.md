@@ -105,6 +105,14 @@ On Kobo, Tolino, PocketBook, Kindle, Android and desktop, open UTF-8 files with 
 
 Kobalt keeps your Markdown position and annotations in its profile. Empty files, invalid UTF-8, binary files and Markdown files larger than 10 MiB are not supported.
 
+## Transfer books
+
+- On Kobo, [send books from a browser](../guide.md#send-books-over-wi-fi) while Wi-Fi is connected. Each session has a new link and code. The receiver closes after ten minutes without activity.
+- **Manage Kobalt** saves to `Books/Kobalt/` on internal storage. **Kobalt Library** uses the same folder unless the active shelf is private. A private shelf receives books in `.adds/kobalt/books/` and refreshes only in Kobalt.
+- The receiver accepts unprotected `.epub`, `.kepub.epub` and `.epub3` files. Nickel's converted `.txt.epub` files need their original chapter paths and are excluded. If a name is taken, Kobalt adds a number before the extension. The original book and its reading position stay intact.
+- **Stop transfer** cancels the current upload. Sleep, USB storage access and a change of network also end the connection. Completed books stay on the device. Start a new session to retry an interrupted book.
+- **Done** closes the receiver and asks Nickel to import completed public books in one batch. The open Library checks for changes even if automatic checks are off. A successful upload means the file was saved. My Books can take longer or skip a book if its format or folder is excluded.
+
 ## Kobo and Tolino
 
 - In Settings > System, turn on **Show Kobalt Library**. The tab appears the next time you see the navigation bar. You can hide it without closing your book. This choice is off by default. It leaves **Open books automatically in Kobalt** and the long-press reader choice available. Your previous Library visibility setting carries over.

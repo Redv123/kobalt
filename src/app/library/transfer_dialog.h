@@ -1,0 +1,29 @@
+#pragma once
+#include "ui/dialogs/modal_overlay.h"
+
+namespace kobalt::library {
+struct TransferStatus;
+
+// The host owns the listener. Closing its screen must also end the session.
+class TransferDialog final : public ui::ModalOverlay
+{
+public:
+    TransferDialog(QWidget *parent, bool privateShelf);
+    void updateStatus(const TransferStatus &state, bool wifiLost = false);
+    void importing();
+    void importFailed();
+    std::function<void()> done, hidden;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
+private:
+    QImage modules;
+    void fitConnection();
+    QLabel *instructions, *qr, *address, *code, *status;
+    QWidget *connection;
+    ui::ActionButton *finish;
+    void message(const QString &text, bool closing = false);
+};
+} // namespace kobalt::library
