@@ -77,7 +77,7 @@ public:
     void addBookPrompt(OverlayManager::Inventory &inventory) const;
     ui::ModalOverlay *dialog() const;
     bool completingNotice() const;
-    bool manualAvailable() const;
+    bool toolbarAvailable() const;
     bool automaticAccount() const;
 
     kosync::Client *syncClient() const { return client.get(); }
@@ -90,7 +90,7 @@ public:
 
     bool started() const { return syncStarted; }
 
-    void requestManual();
+    void requestToolbarSync();
     void synchronize(bool interactive = false, crosspoint::Review decision = {});
 
     void syncOnResume();

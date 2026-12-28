@@ -112,6 +112,8 @@ void ReaderLifecycleTests::kosyncAccountGating()
             { "device_id", "test-device" },
             { "automatic", account != "automatic-off" && account != "feature-disabled-manual" }
         };
+        if (account.startsWith("feature-disabled"))
+            data["always_show_sync_button"] = true;
         if (hideDuringRequest)
             data["sync_on_open"] = false;
         QVERIFY(storage::writeJson(paths.syncAccount(), data));
@@ -189,6 +191,13 @@ void ReaderLifecycleTests::kosyncAccountGating()
         auto *intervals = host.window()->findChild<QWidget *>("kosyncIntervalPopup");
         QVERIFY(intervals);
         intervals->findChild<QAbstractButton *>("kosyncInterval_30")->click();
+        auto *toolbar = sheet->findChild<QAbstractButton *>("kosyncAlwaysShowSyncButton");
+        QVERIFY(toolbar && !toolbar->isChecked());
+        toolbar->click();
+        QVERIFY(!manual->isHidden());
+        QVERIFY(kosync::Client(paths.syncAccount()).schedule().alwaysShowSyncButton);
+        toolbar->click();
+        QVERIFY(manual->isHidden());
         sheet->findChild<QPushButton *>("kosyncScheduleClose")->click();
         QCOMPARE(kosync::Client(paths.syncAccount()).schedule().minutes, 30);
         host.window()->findChild<QPushButton *>("kosyncAccount")->click();
@@ -431,6 +440,7 @@ void ReaderLifecycleTests::kosyncAutoApplyForward_data()
     QTest::newRow("disabled") << QString("disabled") << Mode::Automatic << true;
     QTest::newRow("default") << QString("default") << Mode::Automatic << true;
     QTest::newRow("manual") << QString("sync-now") << Mode::Automatic << true;
+    QTest::newRow("automatic-toolbar") << QString("toolbar") << Mode::Automatic << true;
     QTest::newRow("unresolvable") << QString("unresolvable") << Mode::Automatic << true;
     QTest::newRow("fully-manual") << QString("forward") << Mode::Manual << true;
     QTest::newRow("tap-forward") << QString("forward") << Mode::ManualSmartSync << false;
@@ -451,7 +461,9 @@ void ReaderLifecycleTests::kosyncAutoApplyForward()
     QFETCH(QString, scenario);
     QFETCH(kosync::Mode, mode);
     QFETCH(bool, expectChoice);
-    const bool manual = mode != kosync::Mode::Automatic || scenario == "sync-now";
+    const bool automaticToolbar = mode == kosync::Mode::Automatic && scenario == "toolbar";
+    const bool manual =
+            mode != kosync::Mode::Automatic || scenario == "sync-now" || automaticToolbar;
     const bool backward = scenario == "backward" || scenario == "toolbar-upload";
     const bool upload =
             mode == kosync::Mode::ManualSmartSync && (backward || scenario == "missing");
@@ -467,9 +479,11 @@ void ReaderLifecycleTests::kosyncAutoApplyForward()
                          { "key", QString(32, 'a') },
                          { "device_id", "local" },
                          { "automatic", mode == kosync::Mode::Automatic },
-                         { "manual_explanation", false },
-                         { "sync_on_open", scenario != "sync-now" },
+                         { "manual_explanation", automaticToolbar },
+                         { "sync_on_open", scenario != "sync-now" && !automaticToolbar },
                          { "sync_on_close", false } };
+    if (automaticToolbar)
+        account["always_show_sync_button"] = true;
     if (mode == kosync::Mode::ManualSmartSync)
         account["manual_smart_sync"] = true;
     else if (failedClose)
@@ -563,6 +577,14 @@ void ReaderLifecycleTests::kosyncAutoApplyForward()
             auto *button = host.window()->findChild<QPushButton *>("readingMenuKosyncManual");
             QVERIFY(button && !button->isHidden());
             button->click();
+            QVERIFY(!button->isEnabled());
+            if (automaticToolbar) {
+                QVERIFY(!host.window()->findChild<QWidget *>("kosyncManualPrompt"));
+                const kosync::Client saved(paths.syncAccount());
+                QVERIFY(saved.manualExplanation());
+                QVERIFY(saved.automatic());
+                QVERIFY(!saved.schedule().onOpen);
+            }
         } else {
             if (settingsOpen)
                 QVERIFY(openSettings(host, "settingsKosync"));
@@ -1307,22 +1329,31 @@ void ReaderLifecycleTests::kosyncInvalidPosition()
 void ReaderLifecycleTests::kosyncFailure_data()
 {
     QTest::addColumn<bool>("upload");
-    QTest::newRow("read") << false;
-    QTest::newRow("upload") << true;
+    QTest::addColumn<bool>("toolbar");
+    QTest::newRow("read") << false << false;
+    QTest::newRow("upload") << true << false;
+    QTest::newRow("automatic-crosspoint-toolbar") << false << true;
 }
 
 // A failed read or upload keeps its explanation visible and leaves progress unchanged.
 void ReaderLifecycleTests::kosyncFailure()
 {
     QFETCH(bool, upload);
+    QFETCH(bool, toolbar);
     auto paths = testPaths();
-    QVERIFY(storage::writeJson(paths.syncAccount(),
-                               { { "schema", 1 },
-                                 { "server", "https://fixture.invalid" },
-                                 { "username", "reader" },
-                                 { "key", QString(32, 'a') },
-                                 { "device_id", "fixture" },
-                                 { "automatic", false } }));
+    QJsonObject account{ { "schema", 1 },
+                         { "server", "https://fixture.invalid" },
+                         { "username", "reader" },
+                         { "key", QString(32, 'a') },
+                         { "device_id", "fixture" },
+                         { "automatic", toolbar } };
+    if (toolbar) {
+        account["always_show_sync_button"] = true;
+        account["server_type"] = "crosspoint";
+        account["server_system"] = "crosspoint";
+        account["crosspoint_sync_v2"] = true;
+    }
+    QVERIFY(storage::writeJson(paths.syncAccount(), account));
     auto http = std::make_shared<KosyncHttpState>();
     http->readStatus = upload ? 200 : 401;
     http->uploadStatus = 401;
@@ -1332,14 +1363,33 @@ void ReaderLifecycleTests::kosyncFailure()
     };
     CloseHost cleanup{ host };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(textBook, nativeSize);
+    host.open(toolbar ? fixture() : textBook, nativeSize);
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
+    if (toolbar) {
+        bool prepared = false;
+        host.window()->preparePresentation([&](bool ready) { prepared = ready; });
+        QTRY_VERIFY(prepared);
+        QCOMPARE(http->requests, 1);
+    }
     Canvas canvas(host.window(), nativeSize);
     canvas.resize(900, 900);
     canvas.show();
     QVERIFY(QTest::qWaitForWindowExposed(&canvas));
     QTRY_VERIFY(!host.session()->busy());
     const auto position = host.session()->state().value("position");
+    if (toolbar) {
+        // The same failure is silent on open but visible after a toolbar tap.
+        auto *page = static_cast<ReadingPage *>(host.window()->findChild<QWidget *>("readingPage"));
+        QVERIFY(page && page->notice != strings::get("kosync.auth_error"));
+        auto *button = host.window()->findChild<QPushButton *>("readingMenuKosyncManual");
+        QVERIFY(button && !button->isHidden() && button->isEnabled());
+        button->click();
+        QTRY_COMPARE(http->requests, 2);
+        QTRY_VERIFY(button->isEnabled());
+        QCOMPARE(page->notice, strings::get("kosync.auth_error"));
+        QCOMPARE(host.session()->state().value("position"), position);
+        return;
+    }
     host.window()->findChild<QPushButton *>("readingMenuSettings")->click();
     host.window()->findChild<QPushButton *>("settingsKosync")->click();
     auto *status = host.window()->findChild<QLabel *>("kosyncStatus");

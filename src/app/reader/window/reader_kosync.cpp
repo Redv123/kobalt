@@ -55,7 +55,7 @@ void Reader::updateKosyncToolbar()
 {
     if (!toolbarComposition.sync)
         return;
-    toolbarComposition.sync->setVisible(progressSync->manualAvailable() && !zenMode());
+    toolbarComposition.sync->setVisible(progressSync->toolbarAvailable() && !zenMode());
     toolbarComposition.sync->setEnabled(!progressSync->busy());
 }
 
