@@ -1,6 +1,7 @@
 #include "suite.h"
 
 #include "fixture.h"
+#include "composition.h"
 #include "app/library/book_pages.h"
 #include "ui/controls/rows/list_row.h"
 #include <QDragEnterEvent>
@@ -202,8 +203,10 @@ void DesktopTests::librarySearch()
     QVERIFY(library.press("librarySort"));
     QVERIFY(library.press("librarySortTitle"));
     query->selectAll();
-    QTest::keyClicks(query, "no such title");
+    QTest::keyClicks(query, "no such ");
+    composeText(query, "title");
     QTest::keyClick(query, Qt::Key_Return);
+    QCOMPARE(query->text(), QString("no such title"));
     QTRY_VERIFY(!library.visible("libraryNext"));
     QVERIFY(library.firstBook());
     QCOMPARE(requested.count(), 0);
