@@ -67,7 +67,8 @@ set(layout_policy "849b421de582bf6b89f84263eab8e27dabd97cc0a8cfc807504f170a6ac35
 # Version 53: rebuild page starts when a tighter justified line removes a final line.
 # Version 54: refresh page starts after scaling and guarding justified breaks.
 # Version 55: repaginate justified paragraphs scored with a spacing transition penalty.
-set(rendering_version 55)
+# Version 56: rebuild page starts after accounting for tightened endings and lines without gaps.
+set(rendering_version 56)
 file(GLOB cache_patterns CONFIGURE_DEPENDS
     "${KOBALT_ROOT}/assets/hyph/*.pattern" "${KOBALT_ROOT}/assets/hyph/*.khg")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${cache_patterns})

@@ -133,6 +133,10 @@ static void checkJustifiedParagraph()
     const lString32 dialogue(U"“There you are right,” I said. “I know no more than the dead where "
                              U"even to look for them.” Then we drifted into other matters.");
     const lString32 combined = prose + U" " + dialogue;
+    const lString32 meeting(U"I got up late to superintend a little meeting");
+    const lString32 guardian(
+            U"“I am aware of the circumstances,” returned my guardian with a smile, "
+            U"“and am sufficiently obliged.”");
     const lString32 jo(
             U"Jo, thus apostrophized, gives a slouch backward, and another slouch forward, "
             U"and another slouch to each side, and confronts the eloquent Chadband with evident "
@@ -151,6 +155,15 @@ static void checkJustifiedParagraph()
             "Tightening did not remove three pixels from interior spaces");
     for (bool light : { false, true }) {
         for (bool cached : { false, true }) {
+            // Moving "a" down saves no adjustment on the justified lines
+            // and requires taking a pixel from the last line.
+            require(starts(meeting, 232, LTEXT_ALIGN_WIDTH, light, cached)
+                            == QVector<int>({ 0, 17, 31 }),
+                    "Tightening the last line escaped the paragraph adjustment limit");
+            // The one-word second line has no gap to compare with either neighbor.
+            require(starts(guardian, 338, LTEXT_ALIGN_WIDTH, light, cached, 32)
+                            == QVector<int>({ 0, 19, 35, 56, 78 }),
+                    "A one-word line introduced a spacing transition");
             // A 977 px measure fits this in three lines at natural spacing.
             // At 974 the first line can still fit by borrowing three pixels.
             const auto natural = starts(jo, 977, LTEXT_ALIGN_WIDTH, light, cached, 32, true);

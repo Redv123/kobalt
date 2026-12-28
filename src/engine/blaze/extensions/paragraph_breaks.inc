@@ -123,23 +123,29 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
             const int start = points[a].word, end = gapsBefore(b);
             const int extra = unused(a, b);
             score.cost += cost(extra, end - start, b == last);
+            const int natural = spaces[end] - spaces[start];
+            const double ratio = natural > 0 ? double(extra) / natural : 0.;
+            // Only unused space on a ragged final line is free.
+            if (b != last || extra < 0)
+                score.adjustment += std::abs(ratio);
             if (b == last) {
                 score.penultimate = points[a].split();
                 score.shortTail = start == end;
                 score.tinyTail = extra > rest * 0.88;
             } else {
-                const int natural = spaces[end] - spaces[start];
                 score.add(extra, end - start, natural);
-                const double ratio = natural > 0 ? double(extra) / natural : 0.;
-                score.adjustment += std::abs(ratio);
+                score.hyphens += points[b].split();
+                score.adjacent += points[a].split() && points[b].split();
+                if (natural <= 0) {
+                    previous = -1;
+                    continue;
+                }
                 // With a quarter-space shrink limit, the tightest spacing
                 // class cannot occur. Only a jump from normal to very loose
                 // (or back) skips a class.
                 const int fit = ratio <= 0.5 ? 0 : ratio <= 1 ? 1 : 2;
                 score.jumps += previous >= 0 && std::abs(fit - previous) > 1;
                 previous = fit;
-                score.hyphens += points[b].split();
-                score.adjacent += points[a].split() && points[b].split();
             }
         }
         return score;
