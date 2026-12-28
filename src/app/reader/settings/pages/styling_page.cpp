@@ -2,6 +2,7 @@
 #include "app/reader/settings/settings_check.h"
 #include "app/reader/settings/settings_panel.h"
 #include "app/reader/settings/settings_rows.h"
+#include "settings/features.h"
 #include "settings/typography.h"
 #include "support/percentage_text.h"
 #include "support/strings.h"
@@ -15,7 +16,7 @@ StylingPage::Draft StylingPage::Draft::load(const QJsonObject &state,
                                             const QJsonObject &preferences)
 {
     Draft draft;
-    draft.smartJustification = preferences.value("smart_justification").toBool();
+    draft.smartJustification = features::smartJustification(preferences);
     draft.wordSpacing = state.value("word_spacing").toInt(100);
     draft.tracking = state.value("justification_tracking").toInt(0);
     draft.hangingPunctuation = state.value("hanging_punctuation").toBool(false);
@@ -128,6 +129,18 @@ void StylingPage::Draft::applyToBook(QJsonObject &settings, const QJsonObject &s
     settings["paragraph_indent_skip_opening"] = skipOpeningIndent;
     settings["vertical_justification"] = saved.value("vertical_justification");
     settings["vertical_spacing_scope"] = saved.value("vertical_spacing_scope");
+}
+
+void StylingPage::setJustificationAvailable(bool available)
+{
+    if (!available && current.smartJustification) {
+        current.smartJustification = false;
+        refreshSamples(int(Feature::Justification));
+    }
+    if (justificationButton) {
+        justificationButton->setEnabled(available);
+        justificationButton->setVisible(available);
+    }
 }
 
 void StylingPage::chooseNormalization(QJsonObject value)

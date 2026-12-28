@@ -1,4 +1,5 @@
 #include "appearance_settings.h"
+#include "settings/features.h"
 #include "settings/header_footer_layout.h"
 #include "settings/rendering_preference.h"
 #include "settings/text_presets.h"
@@ -37,7 +38,7 @@ QJsonObject bookDefaults(const QJsonObject &preferences, int marginLimit)
         defaults[key] = normalization.value(key);
     defaults.remove("font_face");
     applyFontDefault(defaults, preferences);
-    defaults["smart_justification"] = preferences.value("smart_justification").toBool();
+    defaults["smart_justification"] = features::smartJustification(preferences);
     defaults["keep_footnotes_together"] = preferences.value("keep_footnotes_together").toBool();
     defaults["vertical_justification"] =
             verticalSpacingMode(preferences.value("vertical_justification"));

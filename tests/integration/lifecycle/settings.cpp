@@ -1090,6 +1090,10 @@ void ReaderLifecycleTests::settingsPageBindings()
                      .arg(strings::get("reader.publisher_spacing"), strings::percentage(60))
                      .toUpper());
     QVERIFY(stylingRequests.isEmpty());
+    auto *mode = panel.findChild<QPushButton *>("settingsJustification");
+    QVERIFY(mode && mode->isHidden() && !mode->isEnabled());
+    debug->click();
+    QVERIFY(!mode->isHidden() && mode->isEnabled());
     for (const char *name :
          { "settingsWordSpacing", "settingsJustification", "settingsJustificationTracking",
            "settingsHangingPunctuation", "settingsParagraphSpacing", "settingsWidowsOrphans",

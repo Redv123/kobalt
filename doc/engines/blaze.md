@@ -12,7 +12,7 @@ Preserve the GPLv2 notice in `src/engine/blaze/README.TXT`, the license text in 
 
 ## Justified paragraphs
 
-Classic, the default, uses CREngine to fill one line at a time. When the next word almost fits, the formatter can leave wide gaps between the words already on the line. Smart borrows the idea of comparing sequences of breaks across a paragraph from TeX’s Knuth–Plass algorithm. To limit the work during pagination, Blaze searches near the breaks CREngine would choose. That can miss the best layout.
+Basic, the default, uses CREngine to fill one line at a time. When the next word almost fits, the formatter can leave wide gaps between the words already on the line. Smart borrows the idea of comparing sequences of breaks across a paragraph from TeX’s Knuth–Plass algorithm. To limit the work during pagination, Blaze searches near the breaks CREngine would choose. That can miss the best layout.
 
 ### What changed after testing
 
@@ -30,7 +30,7 @@ In blind comparisons of selected English passages, one reader usually preferred 
 2. If a line still needs more than twice the natural space width on average, Blaze widens the search and also tries one fewer line. Each space at least four pixels wide can give up one pixel. The total allowance per line grows with the font size from three to six pixels.
 3. The second pass must reduce the number of loose or very loose lines and make spacing more consistent. It also checks the widest gaps, hyphens and final line. Blaze prefers layouts that add no abrupt spacing changes between adjacent lines. Only when none qualifies does it consider alternatives with a penalty for each extra jump.
 
-Readers can choose **Classic** or **Smart (Experimental)** under Settings > Styling > Justification mode. Unsupported paragraphs keep Classic wrapping in either mode.
+With debug mode enabled, readers can compare **Basic** and **Smart** under [Justification mode](../reader/typography.md#justification-mode). Smart keeps the ordinary breaks when it finds no improvement. Unsupported paragraphs use Basic.
 
 See [paragraph scoring and search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose) and [reader controls](../reader/typography.md).
 

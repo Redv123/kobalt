@@ -5,7 +5,7 @@ New books start with the text style of the last book read.
 - Settings > Defaults > Text for new books can choose the book defaults or a text preset instead. Margins apply globally regardless of that choice.
 - Without an inherited style, new books use the default reading font, initially Libron, at 11 pt, 150% line spacing, left alignment, 48 side margin units, 21 top/bottom margin units and hyphenation off.
 - Left alignment and justification preserve publisher-centered text, headings and illustrations. Auto keeps all publisher alignment and is the last option in the alignment control.
-- Classic fits one line at a time by default. Choose **Smart (Experimental)** under Settings > Styling > Justification mode to balance word spacing across lines of ordinary justified prose. Smart can save one line when gaps would otherwise be very wide. The allowance grows with the font size from three to six pixels per line. Each space at least four pixels wide can give up at most one pixel. When the book allows automatic hyphenation or you force it on, Blaze weighs language-specific hyphenation points alongside whole words. Turning hyphenation off restricts balancing to whole words. Text beside floats, mixed writing directions and long paragraphs beyond the [search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose) keep the usual line breaks.
+- [Justification mode](#justification-mode) controls where lines break in justified text. Basic is the default.
 - Text size ranges from 6 to 48 pt.
   - Dragging snaps to evenly spaced marks at 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40 and 48 pt.
   - The plus and minus buttons change size by half a point when the current size is below 32 pt, and by one point at 32 pt or above. One-point steps preserve half-point offsets in existing books.
@@ -165,13 +165,13 @@ New books start with the text style of the last book read.
   - Named publisher fonts and embedded fonts keep precedence. Without a custom choice, books with embedded fonts keep the existing publisher behavior, including previews of chapters without embedded fonts. A selected reading font overrides serif, sans-serif and named publisher families.
   - Code uses the selected monospace fallback, including under an explicit reading font. MathML keeps Noto Sans Math. Missing fallback fonts return to the bundled default when a book opens.
 
-- Settings > Styling groups its choices under Words and letters, Paragraphs, Page breaks, Book normalization and Book content. Words and letters contains Word spacing, Justification mode, Justification tracking, Hanging punctuation and [Lines below text](#lines-below-text). Page breaks contains Widows and orphans, Page spacing and Pages to adjust.
+- Settings > Styling groups its choices under Words and letters, Paragraphs, Page breaks, Book normalization and Book content. Words and letters contains Word spacing, Justification tracking, Hanging punctuation and [Lines below text](#lines-below-text). Debug mode also shows [Justification mode](#justification-mode). Page breaks contains Widows and orphans, Page spacing and Pages to adjust.
 - Each row has an icon, describes its effect and names its current choice.
   - Tap a row to open its sheet. The sheet is wider than other settings popups, with the usual clearance at the screen edges. Most sheets show a preview, a segmented control or slider, a description of the selected option and a note.
   - The description keeps the height of the longest option's text, so the controls below it stay in place. The sheet stays open while you choose, so you can compare the options. Close it with its close button or by tapping outside.
 - Blocking settings popups fade the background and cover it with diagonal lines. The card stays clear. Dark mode uses light lines over a dark background.
 - The previews are pages of a short bundled sample, laid out by CREngine on the engine worker.
-  - Justification mode shows the same passage in Libron above two radio buttons. Classic fills one line at a time. Smart compares several ways to break a paragraph. Both apply only to justified text. Changing the mode applies across books when you close Settings and can change page numbers.
+  - Justification mode shows the same passage in Libron above two radio buttons. A shared note below them recommends Basic if you encounter problems.
   - Word spacing and Justification tracking samples use the book's current typography, including its reading font, size, spacing, margins and theme, and the Styling choices made so far.
   - Page-break samples use a fixed page instead: a six-inch page at the screen's density, Libron at the default size, 140% line spacing and the default margins, justified.
   - Only the theme and the page-break choices come from your settings, so the sample reliably shows single lines at page edges and the gaps they leave.
@@ -228,6 +228,21 @@ New books start with the text style of the last book read.
 - Custom spacing replaces vertical margins and padding on ordinary text paragraphs; custom indentation replaces their first-line indent. Headings, centered text, illustrations, quotations, lists, tables, notes, recognized verse and decorated or preformatted blocks keep their formatting. Unrecognized publisher markup can still need custom CSS.
   - Custom spacing keeps the publisher's margins and padding on named scene breaks and on paragraphs with unusually large top gaps compared with their neighbors.
 - Paragraph adjustments apply to every book when Settings closes. Styling preview modals stay centered and are no wider than a seven-inch portrait screen, scaled for display density, including on larger landscape screens.
+
+### Justification mode
+
+Basic is the default. To try Smart, turn on Settings > System > Developer > Debug mode, then open Settings > Styling > Words and Letters > Justification mode. Turning debug mode off restores Basic.
+
+| Mode | How it chooses line breaks | What you might notice |
+| --- | --- | --- |
+| **Basic** (default) | Uses the classic CREngine approach familiar from KOReader. It fits as much text as it can on each line before starting the next. | A long word that moves to the next line can leave wide gaps on the previous one. |
+| **Smart** | Compares breaks near the ones Basic chose. It can use automatic hyphenation while balancing the paragraph. | Gaps can become more even. If a line is still very loose, Smart can tighten spaces slightly and may save one line. |
+
+Smart uses dictionary breaks only when the book allows automatic hyphenation or you force it on. It keeps Basic’s breaks for short paragraphs, text beside floats, mixed writing directions and paragraphs that exceed the [search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose). It can also keep the original breaks if none of the alternatives improves spacing.
+
+The choice applies across books when you close Settings. It affects only justified text and can change page numbers. Justification tracking controls letter spacing separately.
+
+Smart is experimental. We recommend Basic while we collect feedback. We hope to replace Basic if Smart improves reading quality without slowing down pagination too much on e-readers. We may retire a mode once we decide which one to support.
 
 ### Lines below text
 

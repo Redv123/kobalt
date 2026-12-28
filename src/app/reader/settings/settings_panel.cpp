@@ -498,6 +498,7 @@ void SettingsPanel::ensurePage(SettingsPage page)
         stylingPage.build(content, [this] {
             settingsPages->setCurrentIndex(int(SettingsPage::Normalization));
         });
+        stylingPage.setJustificationAvailable(systemPage.debugMode());
         break;
     case SettingsPage::Dictionaries:
         content = dictionaries = new DictionariesPage(settingsPages);
@@ -2134,6 +2135,7 @@ void SettingsPanel::showDictionaries(bool visible)
 
 void SettingsPanel::refreshDebugTab()
 {
+    stylingPage.setJustificationAvailable(systemPage.debugMode());
     const bool visible = !inputs.library && systemPage.debugMode();
     auto *button = settingsTabButtons[int(SettingsPage::Debug)];
     if (button->isVisibleTo(this) == visible && button->isEnabled() == visible)

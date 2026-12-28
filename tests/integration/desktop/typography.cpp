@@ -110,6 +110,7 @@ void DesktopTests::advancedText()
     Fixture fixture;
     QVERIFY(fixture.prepared);
     auto preferences = storage::readJson(fixture.paths.preferences());
+    preferences["debug_mode"] = true;
     preferences["last_text_layout"] =
             QJsonObject{ { "font_face", bookFont }, { "text_alignment", alignment } };
     QVERIFY(storage::writeJson(fixture.paths.preferences(), preferences));
@@ -318,7 +319,14 @@ void DesktopTests::advancedText()
     auto *smart =
             dynamic_cast<ui::DescribedOption *>(fixture.widget("settingsJustification_smart"));
     QVERIFY(classic && smart && classic->isChecked() && !smart->isChecked());
+    auto *modeNote = qobject_cast<QLabel *>(fixture.widget("settingsJustificationNote"));
+    QVERIFY(modeNote && modeNote->visibleRegion().contains(modeNote->rect()));
+    QCOMPARE(modeNote->text(), strings::get("settings.justification_experimental"));
+    QVERIFY(modeNote->font().italic());
+    const auto bottom = smart->mapTo(modeNote->parentWidget(), smart->rect().bottomLeft());
+    QVERIFY(modeNote->y() > bottom.y());
     for (auto *option : { classic, smart }) {
+        QVERIFY(!option->descriptionText().contains(modeNote->text()));
         QVERIFY(option->presentation().indicator == ui::DescribedOption::Indicator::Radio);
         QVERIFY(!option->descriptionText().isEmpty());
         QVERIFY(option->visibleRegion().contains(option->rect()));
@@ -491,6 +499,17 @@ void DesktopTests::advancedText()
     auto *savedWordSpacing = qobject_cast<QSlider *>(fixture.widget("settingsWordSpacingSlider"));
     QVERIFY(savedWordSpacing);
     QCOMPARE(savedWordSpacing->value(), 87);
+    QVERIFY(fixture.press("settingsWordSpacingClose"));
+    QVERIFY(fixture.press("settingsSystem"));
+    QVERIFY(revealSettingsOption(fixture, "settingsDebugMode"));
+    QVERIFY(fixture.press("settingsDebugMode"));
+    QVERIFY(fixture.press("settingsStyling"));
+    QVERIFY(revealSettingsOption(fixture, "settingsJustificationTracking"));
+    QVERIFY(!fixture.visible("settingsJustification"));
+    captureMode("regular");
+    QVERIFY(fixture.press("settingsClose"));
+    QTRY_COMPARE(fixture.state().value("smart_justification"), QJsonValue(false));
+    QCOMPARE(fixture.state().value("justification_tracking").toInt(), 15);
 }
 
 // Check the Styling sheet, its preview, the draft and the saved book.
@@ -769,6 +788,9 @@ void DesktopTests::fullWidthPanels()
     QVERIFY(fixture.press("readingMenuSettings"));
     QTRY_VERIFY(fixture.visible("settingsPanel"));
     checkBounds(fixture.widget("settingsPanel"));
+    QVERIFY(fixture.press("settingsSystem"));
+    QVERIFY(revealSettingsOption(fixture, "settingsDebugMode"));
+    QVERIFY(fixture.press("settingsDebugMode"));
     QVERIFY(fixture.press("settingsStyling"));
     for (const auto *row :
          { "settingsParagraphSpacing", "settingsWordSpacing", "settingsJustification",

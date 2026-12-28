@@ -82,6 +82,7 @@ public:
 
     void restoreDefaults() { current.restoreDefaults(); }
 
+    void setJustificationAvailable(bool available);
     void chooseNormalization(QJsonObject value);
     void openChoice(SettingsPanel &panel, Feature feature, const QString &alignment);
     // Keep the samples for this feature if they already show every choice.

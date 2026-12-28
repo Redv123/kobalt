@@ -602,7 +602,7 @@ The importer follows `fallback` chains in the manifest until it finds a supporte
 
 **Summary:** Blaze can move a word to the next line to avoid large gaps several lines later.
 
-Classic is the default and fits one line at a time. Smart starts with those breaks, including any permitted automatic hyphens. It skips paragraphs that actually fit in one or two lines. Adding the first two line widths together can underestimate the line count when a word cannot be split.
+Basic is the default and fits one line at a time. In debug mode readers can opt into Smart. It starts with those breaks, including any permitted automatic hyphens. It skips paragraphs that actually fit in one or two lines. Adding the first two line widths together can underestimate the line count when a word cannot be split.
 
 The first pass keeps the original line count. At each boundary it tries the fullest whole-word break and up to two earlier ones. When the computed style permits automatic hyphenation, it can also compare the last two legal splits of the word at that boundary from the same dictionary lookup. If the next word offers no split, it can try splitting the last complete word to make room for text moved down from above. The formatter supplies the language, exceptions, minimum fragments and spacing threshold. Only the leading fragment includes the hyphen width. Only selected splits get drawing flags. Words spanning styles and breaks inside shaping clusters remain subject to the ordinary formatter's restrictions.
 

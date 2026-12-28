@@ -655,7 +655,11 @@ int main()
     require(!appearance::same({ { "paragraph_indent", 0 } }, { { "paragraph_indent", 100 } }),
             "Paragraph indentation reused a stale layout");
     const auto openingDefault = appearance::bookDefaults({});
-    const auto smart = appearance::bookDefaults({ { "smart_justification", true } });
+    const auto restricted = appearance::bookDefaults({ { "smart_justification", true } });
+    require(appearance::same(openingDefault, restricted),
+            "A saved Smart choice bypassed the debug gate");
+    const auto smart =
+            appearance::bookDefaults({ { "debug_mode", true }, { "smart_justification", true } });
     QJsonObject justifiedBook;
     appearance::applyBookDefaults(justifiedBook, smart);
     require(justifiedBook.value("smart_justification") == QJsonValue(true)

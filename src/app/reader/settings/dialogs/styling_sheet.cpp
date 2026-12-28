@@ -351,6 +351,9 @@ void StylingSheet::configure(SettingsPanel &panel, AdvancedText feature, int cur
             chosen(index);
         };
         rows->addWidget(modes);
+        auto *note = card->message(text("_experimental"), "settingsJustificationNote");
+        note->setContentsMargins(chrome::inset, chrome::inset, chrome::inset, chrome::inset);
+        ui::setTreeLook(note, ui::looks::font(chrome::descriptionText).slanted());
         card->fitToWidth(sheetWidth(parentWidget()));
         fitStylingCard();
         return;

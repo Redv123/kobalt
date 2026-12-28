@@ -427,6 +427,8 @@ void tour(Fixture &fixture, const QString &name, bool screenshots)
             QVERIFY(fixture.press("settingsSessionTimeoutPrevious"));
         QVERIFY(fixture.press("settingsSessionTimeout_15"));
         QTRY_VERIFY(!fixture.visible("settingsSessionTimeoutPopup"));
+        QVERIFY(revealSettingsOption(fixture, "settingsDebugMode"));
+        QVERIFY(fixture.press("settingsDebugMode"));
         QVERIFY(fixture.press("settingsStyling"));
         for (auto *previous = fixture.widget("settingsOptionsPrevious");
              previous && previous->isVisible() && previous->isEnabled();)
@@ -501,6 +503,10 @@ void tour(Fixture &fixture, const QString &name, bool screenshots)
             QVERIFY(fixture.press(qPrintable(QString(popup).replace("Popup", "Close"))));
             QTRY_VERIFY(!fixture.visible(popup));
         }
+        QVERIFY(fixture.press("settingsSystem"));
+        QVERIFY(revealSettingsOption(fixture, "settingsDebugMode"));
+        QVERIFY(fixture.press("settingsDebugMode"));
+        QVERIFY(fixture.press("settingsStyling"));
     }
     const bool fill =
             fixture.window.findChild<QComboBox *>("desktopScreenPicker")->currentIndex() == 0;

@@ -1488,6 +1488,11 @@ void DesktopTests::librarySettings()
     click("settingsTheming");
     QVERIFY(start->dismissModal());
     QVERIFY(view->findChild<QAbstractButton *>("settingsTheming")->isVisible());
+    click("settingsStyling");
+    auto *mode = view->findChild<QAbstractButton *>("settingsJustification");
+    QVERIFY(mode && mode->isHidden() && !mode->isEnabled());
+    click("settingsSystem");
+    click("settingsDebugMode");
     click("settingsControls");
     click("settingsStyling");
     click("settingsJustification");
@@ -1517,6 +1522,9 @@ void DesktopTests::librarySettings()
     };
     QVERIFY(paper(classic) > 127 && paper(sample->grab().toImage()) < 128);
     click("settingsJustificationClose");
+    click("settingsSystem");
+    click("settingsDebugMode");
+    QVERIFY(mode->isHidden());
     click("settingsDisplay");
     click("settingsDarkMode");
     click("settingsColumnsSettings");
