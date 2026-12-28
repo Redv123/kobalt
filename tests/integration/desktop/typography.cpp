@@ -588,12 +588,18 @@ void DesktopTests::fineTypography()
         QVERIFY(revealNitpick(fixture, "settingsFineTypography"));
         QVERIFY(fixture.press("settingsFineTypography"));
         QVERIFY(fixture.press("settingsLegacyJustification"));
+        QVERIFY(revealNitpick(fixture, "settingsKeepFootnotesTogether"));
+        QVERIFY(fixture.press("settingsKeepFootnotesTogether"));
         QCOMPARE(qobject_cast<QCheckBox *>(fixture.widget("settingsFineTypography"))->isChecked(),
                  on);
         QVERIFY(fixture.press("settingsClose"));
         QTRY_VERIFY(!fixture.visible("settingsPanel"));
         QTRY_COMPARE(storage::readJson(fixture.paths.preferences())
                              .value("legacy_justification")
+                             .toBool(),
+                     on);
+        QTRY_COMPARE(storage::readJson(fixture.paths.preferences())
+                             .value("keep_footnotes_together")
                              .toBool(),
                      on);
         QTRY_COMPARE(storage::readJson(fixture.paths.preferences())

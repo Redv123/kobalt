@@ -263,7 +263,7 @@ void NitpicksPage::build(QWidget *page, bool lightSupported, bool warmthSupporte
             page, "settingsSideloadedFontsFirst", strings::get("settings.sideloaded_fonts_first"),
             strings::get("settings.sideloaded_fonts_first_description"));
     sideloadedFontsFirstOption->setLeadingIcon(ui::ControlIcon::Typography);
-    // The last row would otherwise stand alone on a page.
+    // Keep Typography together when the group fits on one page.
     sideloadedFontsFirstOption->setProperty("keepWithNext", true);
     rows->addWidget(sideloadedFontsFirstOption);
     auto *fineTypography = addPreferenceCheck(page, rows, PreferenceCheck::FineTypography);
@@ -271,7 +271,9 @@ void NitpicksPage::build(QWidget *page, bool lightSupported, bool warmthSupporte
     fineTypographyStyle.wrapLabel = true;
     fineTypography->setPresentation(fineTypographyStyle);
     fineTypography->setProperty("keepWithNext", true);
-    addPreferenceCheck(page, rows, PreferenceCheck::LegacyJustification);
+    addPreferenceCheck(page, rows, PreferenceCheck::LegacyJustification)
+            ->setProperty("keepWithNext", true);
+    addPreferenceCheck(page, rows, PreferenceCheck::KeepFootnotesTogether);
     for (const auto &[button, icon] :
          { std::pair{ menuReadingTimeButton, ui::ControlIcon::Clock },
            std::pair{ timeRemainingFormatButton, ui::ControlIcon::Clock },

@@ -179,7 +179,7 @@ void DesktopTests::nitpicksTypographyPage_data()
                         << light << refresh << text;
 }
 
-// The heading and all three rows of Typography share a page, whatever is above them.
+// The heading and all four rows of Typography share a page, whatever is above them.
 void DesktopTests::nitpicksTypographyPage()
 {
     QFETCH(bool, light);
@@ -220,7 +220,8 @@ void DesktopTests::nitpicksTypographyPage()
         QStringList shown;
         for (const auto *name :
              { "settingsNitpicksTypographyHeading", "settingsSideloadedFontsFirst",
-               "settingsFineTypography", "settingsLegacyJustification" }) {
+               "settingsFineTypography", "settingsLegacyJustification",
+               "settingsKeepFootnotesTogether" }) {
             auto *row = fixture.widget(name);
             QVERIFY(row);
             const auto visible = row->visibleRegion().boundingRect();
@@ -229,12 +230,12 @@ void DesktopTests::nitpicksTypographyPage()
             if (!visible.isEmpty())
                 shown.append(name);
         }
-        QVERIFY2(shown.isEmpty() || shown.size() == 4, qPrintable(shown.join(", ")));
+        QVERIFY2(shown.isEmpty() || shown.size() == 5, qPrintable(shown.join(", ")));
         together += shown;
         auto *next = fixture.widget("settingsOptionsNext");
         if (!next->isVisible() || !next->isEnabled())
             break;
         QVERIFY(fixture.press("settingsOptionsNext"));
     }
-    QCOMPARE(together.size(), 4);
+    QCOMPARE(together.size(), 5);
 }

@@ -1243,6 +1243,8 @@
 "settings.sideloaded_fonts_first_description" = "List your own fonts before recommended fonts in every typeface picker.";
 "settings.legacy_justification" = "Use legacy justification";
 "settings.legacy_justification_description" = "Fit as many words as possible on each line instead of balancing space across the paragraph.";
+"settings.keep_footnotes_together" = "Keep footnotes together";
+"settings.keep_footnotes_together_description" = "Avoid splitting footnotes across pages whenever possible, even if this leaves more blank space.";
 "settings.fine_typography" = "More text size and line spacing options";
 "settings.fine_typography_description" = "Change the text size in steps of 0.25 pt and set line spacing as low as 80%.";
 "settings.section_nitpicks" = "Nitpicks";
