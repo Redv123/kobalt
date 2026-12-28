@@ -27,6 +27,7 @@
 #endif
 #include <unistd.h>
 #include <utility>
+#include <zlib.h>
 
 namespace kobalt::library {
 namespace {
@@ -181,6 +182,34 @@ struct Session
     };
 
     QMap<QByteArray, Receipt> receipts;
+    QMultiMap<quint32, QString> completed;
+
+    // A checksum only selects candidates. Confirm every byte against the
+    // file still on disk, including when a book was renamed by the sender.
+    QString duplicate(QFile &incoming, quint32 crc, qint64 size) const
+    {
+        for (const auto &name : completed.values(crc)) {
+            if (cancelled.load())
+                break;
+            const QFileInfo info(directory + '/' + name);
+            if (info.isSymLink() || !info.isFile() || info.size() != size)
+                continue;
+            QFile previous(info.filePath());
+            if (!previous.open(QIODevice::ReadOnly) || !incoming.seek(0))
+                continue;
+            qint64 left = size;
+            while (left && !cancelled.load()) {
+                const auto count = qMin<qint64>(left, blockSize);
+                const auto bytes = previous.read(count);
+                if (bytes.size() != count || incoming.read(count) != bytes)
+                    break;
+                left -= count;
+            }
+            if (!left)
+                return name;
+        }
+        return {};
+    }
 
     // One worker owns this staging folder. Never sweep the user's books directory.
     bool cleaned = false;
@@ -255,6 +284,7 @@ private:
     QString replay;
     std::unique_ptr<QTemporaryFile> file;
     qint64 remaining = 0, fileBytes = 0, sinceSpaceCheck = 0;
+    quint32 crc = 0;
     bool answered = false;
 
     void release()
@@ -381,6 +411,7 @@ private:
         mainthread::blocking("transfer-write");
         if (file->write(block) != block.size())
             return reply("507 Insufficient Storage", "Could not save this book.");
+        crc = crc32(crc, reinterpret_cast<const Bytef *>(block.constData()), uInt(block.size()));
         sinceSpaceCheck += block.size();
         if (sinceSpaceCheck >= 4 * 1024 * 1024) {
             sinceSpaceCheck = 0;
@@ -397,6 +428,9 @@ private:
             return;
         if (!mounted(session.directory, session.requiredMount))
             return reply("507 Insufficient Storage", "Storage is no longer available.");
+        const auto match = session.duplicate(*file, crc, fileBytes);
+        if (!match.isEmpty())
+            return reply("200 OK", match.toUtf8());
         const auto saved =
                 publish(*file, session.directory, session.status.receiving, session.cancelled);
         if (saved.isEmpty())
@@ -405,6 +439,7 @@ private:
         if (!uploadId.isEmpty())
             session.receipts.insert(uploadId,
                                     Session::Receipt{ session.status.receiving, saved, fileBytes });
+        session.completed.insert(crc, saved);
         ++session.status.received;
         session.status.bytes += fileBytes;
         reply("201 Created", saved.toUtf8());

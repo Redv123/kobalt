@@ -164,8 +164,6 @@ void ScreenshotTests::libraryTransfer()
         state.url = "http://192.0.2.42:8080";
         state.qrUrl = state.url + "/#0123456789abcdef0123456789abcdef";
         state.code = "0482";
-        state.received = 3;
-        state.bytes = 12400000;
         dialog->updateStatus(state);
         dialog->show();
         return dialog;

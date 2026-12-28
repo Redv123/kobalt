@@ -121,7 +121,7 @@ int main(int argc, char **argv)
     const Client client(state);
 
     const auto page = client.send("GET / HTTP/1.1\r\nHost: " + client.host + "\r\n\r\n", 200);
-    require(page.contains("Transfer books") && !page.contains(client.token),
+    require(page.contains("<h1>Transfer Books</h1>") && !page.contains(client.token),
             "Public page missing or includes credential");
     require(page.contains("pattern=\"[0-9]{4}\"") && page.contains("maxlength=\"4\""),
             "Browser must accept four-digit PINs, including leading zeroes");
@@ -165,11 +165,18 @@ int main(int argc, char **argv)
             "Retry after a lost response must return the original receipt");
     until([&] { return state.received == 1; });
     require(state.bytes == book.size() && state.receiving.isEmpty(), "Incorrect transfer state");
-    const auto duplicate = QString::fromUtf8("Téster one (2).kepub.epub");
-    require(client.send(request + book, 201) == duplicate.toUtf8(), "Duplicate was not renamed");
+    require(client.send(request + book, 200) == name.toUtf8(), "Repeat was not skipped");
+    require(client.send(client.upload("renamed.epub", book.size()) + book, 200) == name.toUtf8()
+                    && files(folder).size() == 1 && files(staging).isEmpty(),
+            "Renaming a book should not create a second copy");
+    // Change the ZIP modification time without changing the file size.
+    auto revised = book;
+    revised[10] = char(book.at(10) ^ 1);
+    const auto second = QString::fromUtf8("Téster one (2).kepub.epub");
+    require(client.send(request + revised, 201) == second.toUtf8(), "Revision was not renamed");
     until([&] { return state.received == 2; });
-    require(readFile(folder + '/' + name) == book && readFile(folder + '/' + duplicate) == book,
-            "Saved file differs from source");
+    require(readFile(folder + '/' + name) == book && readFile(folder + '/' + second) == revised,
+            "A revision must not replace the original");
 
     QTcpSocket partial;
     client.open(partial, request + book.left(12));

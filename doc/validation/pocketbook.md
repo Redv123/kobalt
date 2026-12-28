@@ -71,7 +71,7 @@ With Show Kobalt Library off, open Kobalt from Applications. Choose Transfer Boo
 
 With both folders already indexed and automatic checks off, transfer a new title from the launcher and choose Try Library. Check that the shelf includes it. Complete another upload and press physical Home before Done. Open PocketBook Library without returning to Kobalt and check for the new book.
 
-Repeat from More in Kobalt Library with automatic checks off. Verify that Done refreshes the shelf. Disconnect Wi-Fi during another upload and confirm that only completed books remain. Check that normal standby resumes.
+Repeat from More in Kobalt Library with automatic checks off. Turn off Show Kobalt Library in Settings > System without leaving the shelf. Verify that Done refreshes the open shelf. Stop an upload before the first book finishes and immediately open More. Check that Transfer Books becomes available again without reopening More. Disconnect Wi-Fi during another upload and confirm that only completed books remain. Check that normal standby resumes.
 
 ## Reader updates
 

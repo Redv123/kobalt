@@ -23,8 +23,8 @@ protected:
 private:
     QImage modules;
     void fitConnection();
-    QLabel *instructions, *qr, *address, *code, *status;
-    QWidget *connection;
+    QLabel *instructions, *scan, *qr, *noPin, *manual, *address, *code, *status, *note;
+    QWidget *connection, *illustration, *divider;
     ui::ActionButton *finish;
     void message(const QString &text, bool closing = false);
 };

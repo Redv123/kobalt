@@ -109,7 +109,7 @@ Kobalt keeps your Markdown position and annotations in its profile. Empty files,
 
 - On Kobo and PocketBook, [send books from a browser](../guide.md#send-books-over-wi-fi) while Wi-Fi is connected. Each session has a new link and code. The receiver closes after ten minutes without activity.
 - Books go to `Books/Kobalt/` on internal storage. On Kobo, a private shelf in **Kobalt Library** receives books in `.adds/kobalt/books/` and refreshes only in Kobalt.
-- The receiver accepts unprotected `.epub`, `.kepub.epub` and `.epub3` files. Nickel's converted `.txt.epub` files need their original chapter paths and are excluded. If a name is taken, Kobalt adds a number before the extension. The original book and its reading position stay intact.
+- The receiver accepts unprotected `.epub`, `.kepub.epub` and `.epub3` files. Nickel's converted `.txt.epub` files need their original chapter paths and are excluded. Within one session, Kobalt compares completed uploads and skips identical copies even if you rename them. If a different file has the same name or you start a new session, Kobalt adds a number before the extension. The original book and its reading position stay intact.
 - **Stop transfer** cancels the current upload. Sleep, USB storage access and a change of network also end the connection. Completed books stay on the device. Start a new session to retry an interrupted book.
 - **Done** closes the receiver and asks Nickel or PocketBook to scan for completed public books. The open Kobalt Library checks for changes even if automatic checks are off. A successful upload means the file was saved. The device library can take longer or skip a book if its format or folder is excluded.
 

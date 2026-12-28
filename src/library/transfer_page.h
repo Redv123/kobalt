@@ -8,132 +8,152 @@ constexpr char transferPage[] = R"HTML(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Transfer books · Kobalt</title>
+<title>Transfer Books · Kobalt</title>
 <style>
 :root {
   color-scheme: light dark;
-  --paper: #faf9f6; --ink: #1d2229; --muted: #596372; --line: #dedfdf;
-  --card: white; --blue: #214fc6; --button: #214fc6; --accent: #e9efff;
-  --dash: #acbbdf; --good: #176345; --error: #b33027;
+  --paper: #fff; --ink: #191918; --muted: #585854; --line: #c8c8c2;
+  --ground: #f7f7f4; --hatch: #deded9; --error: #a22620;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #14171c; --ink: #f0efe9; --muted: #aab4c3; --line: #353c48;
-    --card: #1b2029; --blue: #9ebcff; --accent: #243457; --dash: #50648f;
-    --good: #83d6ae; --error: #ff9a8f;
+    --paper: #1b1b1a; --ink: #f7f7f3; --muted: #c3c3bd; --line: #52524d;
+    --ground: #10100f; --hatch: #272725; --error: #ffaba2;
   }
 }
 * {box-sizing: border-box}
 [hidden] {display: none !important}
 body {
-  margin: 0 auto; max-width: 720px; padding: 0 24px 44px;
-  font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper);
+  min-height: 100vh; margin: 0; padding: clamp(24px, 9vh, 112px) 18px 48px;
+  background: repeating-linear-gradient(45deg, transparent 0 7px, var(--hatch) 7px 8px), var(--ground);
+  color: var(--ink); font: 16px/1.45 system-ui, sans-serif;
 }
-header, .brand, .sending, .line, .title {display: flex; align-items: center; gap: 12px}
+main {max-width: 580px; margin: auto; background: var(--paper); border: 1.5px solid var(--ink)}
+header, .line, .title, #connection, button {display: flex; align-items: center; gap: 12px}
 header, .line, .title {justify-content: space-between}
-header {padding: 25px 0; border-bottom: 1px solid var(--line)}
-.brand {font: 32px/1 Georgia, serif; letter-spacing: -1.5px; gap: 9px}
+header {padding: 18px 26px; border-bottom: 1px solid var(--ink)}
+.brand {width: 96px; height: auto; fill: currentColor}
 #connection, small, #total {font-size: 14px; color: var(--muted)}
-#connection.paired {color: var(--good)}
-#connection.paired::before {
-  content: ""; display: inline-block; vertical-align: 2px; margin-right: 7px;
-  width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+#connection {gap: 8px}
+#connection::before {
+  content: ""; width: 7px; height: 7px; flex: none; border: 1.5px solid currentColor; border-radius: 50%;
 }
-h1 {font: normal clamp(38px, 7vw, 56px)/1.08 Georgia, serif; letter-spacing: -.04em; margin: 44px 0 24px}
-h2 {font-size: 17px; font-weight: 600; margin: 0}
+#connection.paired {color: var(--ink)}
+#connection.paired::before {background: currentColor}
+#surface {text-align: center; padding: 38px 24px 36px}
+#surface.over {outline: 2px dashed; outline-offset: -9px; background: var(--ground)}
+.art {display: block; width: 204px; max-width: 85%; margin: 0 auto 22px}
+h1 {font-size: clamp(26px, 5vw, 32px); line-height: 1.2; letter-spacing: -.035em; margin: 0 0 10px}
+h2 {font-size: 18px; margin: 0; letter-spacing: -.02em}
 p {margin: 0; color: var(--muted)}
-form, #drop {border-radius: 18px; background: var(--card); padding: 32px}
-form {border: 1px solid var(--line)}
-label {display: block; font-size: 20px; font-weight: 600; margin-bottom: 4px}
-form div {display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap}
-button, input {font: inherit; border-radius: 10px; min-height: 48px; color: inherit}
-input {background: var(--paper); border: 1px solid var(--line); padding: 8px 14px;
-       width: 7em; font: bold 22px ui-monospace, monospace; letter-spacing: .22em; text-align: center}
-button {border: 0; padding: 10px 24px; cursor: pointer; color: white; background: var(--button); font-weight: 600}
+footer, label {text-wrap: balance}
+.limit::before {content: " · "}
+form div {display: flex; justify-content: center; gap: 12px; margin-top: 24px; flex-wrap: wrap}
+button, input {font: inherit; border-radius: 2px; min-height: 48px; color: inherit}
+input {background: var(--paper); border: 1.5px solid; padding: 8px 0 8px .32em;
+       width: 7em; font: bold 22px ui-monospace, monospace; letter-spacing: .32em; text-align: center}
+button {border: 1.5px solid var(--ink); padding: 10px 24px; cursor: pointer; justify-content: center;
+        color: var(--paper); background: var(--ink); font-weight: 600; gap: 9px}
 button:disabled {opacity: .6; cursor: wait}
-button:hover {filter: brightness(1.15)}
-button:focus-visible, input:focus-visible {outline: 3px solid var(--blue); outline-offset: 3px}
+@media (hover: hover) {button:hover:not(:disabled) {background: var(--paper); color: var(--ink)}}
+button:focus-visible, input:focus-visible {outline: 2px solid var(--ink); outline-offset: 4px}
 #warning, .failed small {color: var(--error)}
 #warning:not(:empty) {margin-top: 14px}
-#drop {text-align: center; border: 2px dashed var(--dash); padding: 38px 12px}
-#drop.over {background: var(--accent); border-color: var(--blue)}
-#drop svg {display: block; margin: 0 auto 15px; color: var(--blue)}
-#drop h2 {font-size: 21px; margin-bottom: 5px}
-#choose {margin-top: 22px}
-#queue {margin-top: 30px}
-.title {padding-bottom: 10px}
+#choose {margin: 26px auto 10px; min-width: 216px}
+#drag {font-size: 15px}
+#surface.over #drag {color: var(--ink); font-weight: 600}
+.title {padding: 16px 26px; border-top: 1px solid var(--ink); flex-wrap: wrap}
 #total {font-variant-numeric: tabular-nums}
 ol {list-style: none; margin: 0; padding: 0}
-li {padding: 16px 0; border-top: 1px solid var(--line)}
+li {padding: 16px 26px; border-top: 1px solid var(--line)}
 .info {min-width: 0; flex: 1; overflow-wrap: anywhere}
-.name {display: block; font-weight: 550; unicode-bidi: isolate}
-li button {padding: 4px 8px; background: transparent; color: var(--blue); font-size: 14px}
-progress {accent-color: var(--blue); width: 100%; height: 6px; display: block; margin-top: 8px}
-.sent small {color: var(--good)}
-footer {margin-top: 24px; border-top: 1px solid var(--line); padding-top: 18px; font-size: 15px; color: var(--muted)}
+.name {display: block; font-weight: 600; unicode-bidi: isolate}
+li button {padding: 4px 14px; font-size: 14px; min-height: 42px}
+progress {accent-color: var(--ink); width: 100%; height: 7px; display: block; margin-top: 9px}
+.sent small, strong {color: var(--ink)}
+footer {border-top: 1px solid var(--line); padding: 17px 24px; text-align: center; font-size: 15px; color: var(--muted)}
 @media (max-width: 480px) {
-  body {padding: 0 18px 30px}
-  header {padding: 20px 0}
-  h1 {margin-top: 30px}
-  form {padding: 20px}
+  body {padding: 24px 12px}
+  header, li, .title {padding: 15px 16px}
+  .brand {width: 84px}
+  #connection {font-size: 13px}
+  #surface {padding: 32px 16px}
+  .art {width: 170px}
+  .limit {display: block}
+  .limit::before {content: none}
+  #choose, form div {width: 100%; max-width: 290px; margin-inline: auto}
   form div > * {flex: auto}
-  #drop {padding: 28px 12px}
 }
 @media (pointer: coarse) {
-  #drop h2 {display: none}
+  #drag {display: none}
+  #choose {margin-bottom: 0}
 }
 </style>
 </head>
 <body>
+<main>
 <header>
-  <div class="brand">
-    <svg aria-hidden="true" width="27" height="29" viewBox="0 0 27 29" fill="currentColor">
-      <path d="M0 0h27v3H0zM0 5h27v3H0zM0 10h27v3H0zM0 15h27v3H0zM0 20h27v3H0zM0 25h19v3H0z"/>
-    </svg>
-    Kobalt
-  </div>
+  <!-- Outlined Instrument Serif wordmark from assets/kobalt.svg. -->
+  <svg class="brand" role="img" aria-label="Kobalt" viewBox="99 133 122 44">
+    <path d="M101.761 175Q100.951 175 100.951 174.406Q100.951 173.92 101.653 173.758L102.895 173.542Q104.029 173.326 104.38 172.948Q104.731 172.57 104.731 171.436V139.684Q104.731 138.55 104.38 138.172Q104.029 137.794 102.895 137.578L101.653 137.362Q100.951 137.2 100.951 136.714Q100.951 136.12 101.761 136.12H111.643Q112.453 136.12 112.453 136.768Q112.453 137.254 111.859 137.362L110.401 137.578Q109.267 137.74 108.916 138.172Q108.565 138.604 108.565 139.738V154.318Q108.565 154.858 108.889 154.966Q109.213 155.074 109.483 154.588L118.339 140.71Q120.121 137.956 118.015 137.578L116.773 137.362Q116.071 137.2 116.071 136.66Q116.071 136.12 116.827 136.12H126.007Q126.763 136.12 126.763 136.714Q126.763 137.308 126.061 137.362L125.035 137.47Q123.361 137.632 122.281 138.442Q121.201 139.252 119.851 141.358L113.749 150.916Q113.209 151.834 113.695 152.698L123.847 171.814Q124.279 172.678 124.738 173.056Q125.197 173.434 125.845 173.542L127.141 173.758Q127.789 173.812 127.789 174.406Q127.789 175 127.033 175H117.421Q116.665 175 116.665 174.406Q116.665 173.866 117.367 173.758L118.285 173.65Q120.391 173.38 119.149 171.004L111.373 156.208Q111.157 155.776 110.887 155.749Q110.617 155.722 110.347 156.154L109.213 157.936Q108.835 158.476 108.7 158.962Q108.565 159.448 108.565 160.204V171.382Q108.565 172.516 108.916 172.948Q109.267 173.38 110.401 173.542L111.859 173.758Q112.453 173.866 112.453 174.352Q112.453 175 111.643 175Z"/>
+    <path d="M137.671 175.486Q134.917 175.486 132.73 173.623Q130.543 171.76 129.247 168.52Q127.951 165.28 127.951 161.284Q127.951 157.288 129.247 154.102Q130.543 150.916 132.757 149.026Q134.971 147.136 137.671 147.136Q140.425 147.136 142.612 149.026Q144.799 150.916 146.095 154.102Q147.391 157.288 147.391 161.284Q147.391 165.28 146.122 168.52Q144.853 171.76 142.639 173.623Q140.425 175.486 137.671 175.486ZM137.671 174.136Q143.287 174.136 143.287 161.284Q143.287 148.486 137.671 148.486Q132.055 148.486 132.055 161.284Q132.055 174.136 137.671 174.136Z"/>
+    <path d="M159.865 175.486Q157.651 175.486 155.599 174.082Q154.411 173.272 153.439 174.514Q152.899 175.108 152.629 175.297Q152.359 175.486 152.089 175.486Q151.495 175.486 151.657 174.73Q151.873 173.488 151.981 171.544Q152.089 169.6 152.089 166.36V140.44Q152.089 139.468 151.792 139.117Q151.495 138.766 150.739 138.658L149.605 138.496Q149.011 138.388 149.011 137.848Q149.011 137.308 149.605 137.2Q151.117 136.876 152.143 136.444Q153.169 136.012 153.871 135.58Q154.735 135.04 155.167 135.04Q155.761 135.04 155.761 135.904V149.242Q155.761 149.674 156.112 149.809Q156.463 149.944 156.895 149.512Q159.217 147.136 161.971 147.136Q164.455 147.136 166.372 148.783Q168.289 150.43 169.396 153.346Q170.503 156.262 170.503 160.204Q170.503 164.686 169.099 168.142Q167.695 171.598 165.292 173.542Q162.889 175.486 159.865 175.486ZM159.757 174.136Q162.781 174.136 164.644 170.572Q166.507 167.008 166.507 160.96Q166.507 155.398 164.887 152.482Q163.267 149.566 160.297 149.566Q158.461 149.566 157.111 151.078Q155.761 152.59 155.761 155.29V168.898Q155.761 171.328 156.868 172.732Q157.975 174.136 159.757 174.136Z"/>
+    <path d="M179.143 175.486Q176.875 175.486 175.417 174.055Q173.959 172.624 173.959 170.248Q173.959 167.926 175.417 165.847Q176.875 163.768 179.413 162.094Q181.951 160.42 185.191 159.394Q185.893 159.178 185.893 158.476V153.562Q185.893 150.97 185.083 149.863Q184.273 148.756 182.869 148.756Q181.519 148.756 180.412 149.971Q179.305 151.186 178.819 154.048Q178.549 155.776 177.658 156.559Q176.767 157.342 175.849 157.342Q174.337 157.342 174.337 155.83Q174.337 154.264 175.228 152.725Q176.119 151.186 177.577 149.917Q179.035 148.648 180.763 147.892Q182.491 147.136 184.219 147.136Q189.565 147.136 189.565 153.346V169.87Q189.565 172.138 190.699 172.138Q191.401 172.138 191.995 171.193Q192.589 170.248 192.589 167.98Q192.589 167.116 193.291 167.116Q193.939 167.116 193.939 168.034Q193.939 171.976 192.562 173.731Q191.185 175.486 189.457 175.486Q188.161 175.486 187.405 174.433Q186.649 173.38 186.379 171.922Q186.325 171.382 185.92 171.355Q185.515 171.328 185.137 171.868Q183.841 173.65 182.491 174.568Q181.141 175.486 179.143 175.486ZM180.601 173.002Q182.005 173.002 183.193 172.003Q184.381 171.004 185.137 169.33Q185.893 167.656 185.893 165.55V161.608Q185.893 160.582 184.759 161.014Q181.465 162.202 179.656 164.281Q177.847 166.36 177.847 169.276Q177.847 173.002 180.601 173.002Z"/>
+    <path d="M195.289 175Q194.641 175 194.641 174.406Q194.641 173.866 195.235 173.758L195.991 173.65Q197.125 173.488 197.665 173.002Q198.205 172.516 198.205 171.382V140.44Q198.205 139.468 197.908 139.09Q197.611 138.712 196.855 138.658L195.613 138.496Q195.019 138.388 195.019 137.848Q195.019 137.308 195.613 137.2Q197.125 136.876 198.205 136.444Q199.285 136.012 199.987 135.58Q200.851 135.04 201.283 135.04Q201.877 135.04 201.877 135.904V171.382Q201.877 172.516 202.228 172.975Q202.579 173.434 203.713 173.596L204.955 173.758Q205.549 173.866 205.549 174.406Q205.549 175 204.901 175Z"/>
+    <path d="M214.027 175.486Q212.137 175.486 210.922 174.163Q209.707 172.84 209.707 169.816V149.62Q209.707 148.972 209.059 148.972H207.493Q206.629 148.972 206.629 148.324Q206.629 147.892 207.115 147.568Q208.897 146.326 209.977 144.895Q211.057 143.464 211.867 140.98Q212.245 139.846 212.785 139.846Q213.379 139.846 213.379 140.71V146.704Q213.379 147.46 214.135 147.46H217.645Q218.509 147.46 218.509 148.216Q218.509 148.972 217.645 148.972H214.135Q213.379 148.972 213.379 149.728V169.87Q213.379 171.058 213.757 171.733Q214.135 172.408 215.161 172.408Q216.295 172.408 217.024 171.274Q217.753 170.14 217.969 167.602Q218.077 166.846 218.671 166.846Q219.319 166.846 219.319 167.656Q219.157 171.814 217.618 173.65Q216.079 175.486 214.027 175.486Z"/>
+  </svg>
   <span id="connection" role="status">Local transfer</span>
 </header>
-<main>
-<h1>Transfer books</h1>
-<noscript>Turn on JavaScript in your browser to transfer books.</noscript>
-<form id="pair" hidden>
-  <label for="code">Pair with your reader</label>
-  <p>Enter the four-digit PIN shown on your reader.</p>
-  <div>
-    <input id="code" inputmode="numeric" autocomplete="off" placeholder="0000"
-           pattern="[0-9]{4}" maxlength="4" required aria-label="PIN">
-    <button id="connect" type="submit">Connect</button>
-  </div>
-  <p id="warning" role="alert"></p>
-</form>
-<div id="transfer" hidden>
-  <section id="drop">
-    <svg aria-hidden="true" width="72" height="66" viewBox="0 0 72 66" fill="none">
-      <circle cx="36" cy="33" r="32" fill="var(--accent)"/>
-      <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3">
-        <path d="M36 34V15m-7 7 7-7 7 7"/>
-        <path d="M36 49c-6-4-12-5-19-4V29c5-1 9 0 13 1m6 19c6-4 12-5 19-4V29c-5-1-9 0-13 1m-6 10v9"/>
-      </g>
-    </svg>
-    <h2>Drop your books here</h2>
-    <p>DRM-free EPUB and KEPUB · <span style="white-space:nowrap">Up to 200 MB each</span></p>
+<div id="surface">
+  <svg class="art" aria-hidden="true" viewBox="0 0 232 116" fill="var(--paper)" stroke="currentColor"
+       stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Hardcover with a ribbon bookmark. -->
+    <path d="M81 16H19Q8 16 8 27v63q0 10 11 10h62V16Z" fill="currentColor"/>
+    <path d="M20 22v53m14-38h34m-29 7h24" stroke="var(--paper)" stroke-width="2"/>
+    <path d="M81 82H18a8 8 0 0 0 0 16h63" stroke-width="3"/>
+    <path d="M78 83q-3 7 0 14M18 90h54" stroke-width="1.5"/>
+    <path d="M49 90v19l6-5 6 5V90Z" fill="currentColor" stroke-width="1.5"/>
+    <path d="M96 56h39m-12-12 12 12-12 12" fill="none" stroke-width="4"/>
+    <!-- Reader with Kobalt's six-bar mark. -->
+    <rect x="150" y="12" width="72" height="94" rx="7" fill="currentColor"/>
+    <rect x="153" y="10" width="72" height="94" rx="7"/>
+    <rect x="160" y="17" width="58" height="74" rx="1" stroke-width="2"/>
+    <path d="M185 97.5h8"/>
+    <path d="M176 41.5h26m-26 5h26m-26 5h26m-26 5h26m-26 5h26m-26 5h19" stroke-width="3" stroke-linecap="butt"/>
+  </svg>
+  <h1>Transfer Books</h1>
+  <noscript>Turn on JavaScript in your browser to transfer books.</noscript>
+  <form id="pair" hidden>
+    <label for="code">Enter the four-digit PIN shown on your reader.</label>
+    <div>
+      <input id="code" inputmode="numeric" autocomplete="off" placeholder="0000"
+             pattern="[0-9]{4}" maxlength="4" required aria-label="PIN">
+      <button id="connect" type="submit">Connect</button>
+    </div>
+    <p id="warning" role="alert"></p>
+  </form>
+  <section id="transfer" hidden>
+    <p>DRM-free EPUB and KEPUB<span class="limit">Up to 200 MB each</span></p>
     <input id="files" type="file" multiple hidden accept=".epub,.epub3,application/epub+zip,application/x-kobo-epub+zip">
-    <button id="choose" type="button">Choose books</button>
+    <button id="choose" type="button">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Choose books
+    </button>
+    <p id="drag">or drop books here</p>
   </section>
-  <section id="queue" hidden>
-    <div class="title"><h2>Transfers</h2><span id="total" role="status"></span></div>
-    <ol id="list"></ol>
-  </section>
-  <footer id="hint">Keep this page open while books transfer. When finished, tap <strong>Done</strong> on your reader.</footer>
 </div>
+<section id="queue" hidden>
+  <div class="title"><h2>Transfers</h2><span id="total" role="status"></span></div>
+  <ol id="list"></ol>
+</section>
+<footer id="hint" hidden>Keep this page open while sending books.<br>Then tap <strong>Done</strong> on your reader.</footer>
 </main>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
 const form = byId('pair'), code = byId('code'), connect = byId('connect');
 const connection = byId('connection'), warning = byId('warning');
-const drop = byId('drop'), files = byId('files'), list = byId('list');
+const drop = byId('surface'), files = byId('files'), list = byId('list');
 const lost = 'Check that your reader is still on the transfer screen and on the same Wi-Fi network.';
 let token = '';
 async function pair(secret) {
@@ -153,6 +173,7 @@ async function pair(secret) {
     connection.textContent = 'Paired with reader';
     connection.className = 'paired';
     byId('transfer').hidden = false;
+    byId('hint').hidden = false;
   } catch {
     warning.textContent = lost;
   } finally {
@@ -166,10 +187,14 @@ form.onsubmit = event => {
   pair('');
 };
 const pending = [];
-let busy = false, sent = 0, bytes = 0;
+let busy = false, sent = 0, skipped = 0, bytes = 0;
 const size = n => n < 100000 ? Math.ceil(n / 1000) + ' KB' : (n / 1000000).toFixed(1) + ' MB';
 function updateTotal() {
-  byId('total').textContent = sent + ' of ' + list.childElementCount + ' sent · ' + size(bytes);
+  const failed = list.getElementsByClassName('failed').length;
+  const pendingCount = list.childElementCount - sent - skipped - failed;
+  byId('total').textContent = sent + ' sent' + (skipped ? ' · ' + skipped + ' skipped' : '') +
+    (failed ? ' · ' + failed + ' failed' : '') +
+    (pendingCount ? ' · ' + pendingCount + ' remaining' : '') + ' · ' + size(bytes);
 }
 function enqueue(file) {
   const item = document.createElement('li');
@@ -180,11 +205,11 @@ function enqueue(file) {
   name.textContent = file.name;
   list.appendChild(item);
   byId('queue').hidden = false;
-  updateTotal();
   function fail(message, canRetry) {
     item.className = 'failed';
     status.textContent = message;
     retry.hidden = !canRetry;
+    updateTotal();
   }
   if (!file.size || file.size > 200000000) return fail('Choose a book between 1 byte and 200 MB.');
   if (!/\.epub3?$/i.test(file.name) || /\.txt\.epub$/i.test(file.name))
@@ -197,6 +222,7 @@ function enqueue(file) {
     retry.hidden = true;
     status.textContent = size(file.size) + ' · Waiting';
     pending.push(upload);
+    updateTotal();
     run();
   }
   function upload() {
@@ -214,6 +240,14 @@ function enqueue(file) {
       status.textContent = bar.value === 100 ? 'Checking book…' : size(file.size) + ' · ' + bar.value + '%';
     };
     xhr.onload = () => {
+      if (xhr.status === 200) {
+        item.className = 'skipped';
+        status.textContent = 'Already sent · Duplicate skipped';
+        retry.onclick = null;
+        skipped++;
+        updateTotal();
+        return;
+      }
       if (xhr.status !== 201) {
         fail(xhr.responseText || lost, ![400, 413, 422].includes(xhr.status));
         return;

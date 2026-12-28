@@ -255,7 +255,7 @@ public:
                         start->library()->prepareForSleep();
                     updateSleepMode();
                     if (state == Qt::ApplicationActive) {
-                        refreshTransferredBooks();
+                        refreshTransferState();
                         // The task switcher can foreground Kobalt without a launcher request.
                         if (!closing && controller.reading() && !nextHomeBook.isEmpty())
                             closeForReplacement();
@@ -298,8 +298,8 @@ public:
                 // Home can stop the receiver before the user opens PocketBook Library.
                 requestBookScan(bookFolder + "/Kobalt");
                 pendingBooks = true;
-                refreshTransferredBooks();
             }
+            refreshTransferState();
         };
         const auto preferences = controller.preferences();
         libraryEnabled = preferences.value("pocketbook_standalone_mode").toBool();
@@ -1232,10 +1232,13 @@ private:
         return view;
     }
 
-    void refreshTransferredBooks()
+    void refreshTransferState()
     {
-        if (!pendingBooks || closing || !(libraryEnabled || tryingLibrary)
+        if (closing || !start || currentWidget() != start || !start->libraryShown()
             || qApp->applicationState() != Qt::ApplicationActive)
+            return;
+        start->library()->refreshTransferAvailability();
+        if (!pendingBooks)
             return;
         pendingBooks = false;
         store.scan();
