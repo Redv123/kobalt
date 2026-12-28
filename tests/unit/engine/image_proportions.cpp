@@ -175,6 +175,29 @@ static void checkImageDithering(QMap<QString, QByteArray> data, const QJsonObjec
                     && qAbs(green - count * qGreen(bands[1])) < 2 * count
                     && qAbs(blue - count * qBlue(bands[1])) < 2 * count,
             "Dithering shifted the average color of an inline illustration");
+    // A JPEG ornament can look gray while its channels differ slightly.
+    // Quantizing them independently must not force a color refresh on a text page.
+    const auto ornament = QByteArray("<div><img src='art.png' width='142' height='27'/></div>");
+    art.fill(qRgb(128, 129, 128));
+    art.setPixel(0, 0, qRgb(128, 128, 128));
+    encode();
+    for (const bool dark : { false, true }) {
+        for (const auto &body : { ornament + caption, caption + ornament }) {
+            const auto page = render(Mode::Color, body, dark);
+            require(!kobalt::pageHasColour(page)
+                            && kobalt::pageRefreshRegions(page).colour.isEmpty()
+                            && page == render(Mode::Monochrome, body, dark),
+                    "A near-gray ornament requested a color refresh");
+        }
+    }
+    require(kobalt::pageHasColour(render(Mode::Color, caption + large)),
+            "A large illustration lost its faint tint");
+    art.fill(qRgb(128, 58, 209));
+    art.setPixel(0, 0, qRgb(128, 128, 128));
+    encode();
+    const auto icon = render(Mode::Color, caption + ornament);
+    require(kobalt::pageHasColour(icon) && !kobalt::pageRefreshRegions(icon).colour.isEmpty(),
+            "A small color icon lost its color refresh");
     kobalt::imageDithering.store(previous);
 }
 

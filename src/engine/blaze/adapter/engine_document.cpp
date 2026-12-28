@@ -541,8 +541,13 @@ public:
         // precision until a glyph or second picture rules that out.
         const auto onScreen =
                 bounds.translated(columnOffset, 0).intersected(QRect(QPoint(), screenSize));
-        const bool defer = shade && !hasText && visibleImages == 1
+        const bool standalone = shade && !hasText && visibleImages == 1
                 && coversHalfPage(onScreen.size(), screenSize);
+        // JPEG noise in a gray ornament can round to a full color step. Check
+        // the blended pixels first when color alone could force a full update.
+        const bool checkColor =
+                shade && _ditherColor && !needsImageCleanup(onScreen.size(), screenSize);
+        const bool defer = standalone || checkColor;
         bool invertIllustration = false;
         bool skipKeptPixels = false;
         if (dark && inversion && !equation) {
@@ -619,9 +624,25 @@ public:
         hasUnsupportedFormatting |= unsupportedImage && imageHasVisiblePixels;
         if (dark)
             InvertRect(x, y, x + width, y + height);
+        if (checkColor)
+            ditherPendingImage();
     }
 
 private:
+    bool useColorDithering(const QRect &visible) const
+    {
+        if (!_ditherColor)
+            return false;
+        if (needsImageCleanup(visible.size(), screenSize))
+            return true;
+        for (int y = visible.top(); y <= visible.bottom(); ++y) {
+            const auto *row = reinterpret_cast<const QRgb *>(GetScanLine(y)) + visible.left();
+            if (std::any_of(row, row + visible.width(), hasVisibleColor))
+                return true;
+        }
+        return false;
+    }
+
     void clearPendingImage()
     {
         pendingImage = {};
@@ -633,19 +654,20 @@ private:
         if (pendingImage.isEmpty())
             return;
         const auto visible = pendingImage.intersected(QRect(QPoint(), pageSize));
+        const bool color = useColorDithering(visible);
         const unsigned mask = dark ? 0x00ffffffU : 0;
         for (int y = visible.top(); y <= visible.bottom(); ++y) {
             auto *row = reinterpret_cast<QRgb *>(GetScanLine(y));
             if (!dark && paperPixels.isEmpty()) {
                 kobalt::blueNoiseRow(row + visible.left(), visible.width(), visible.left(), y,
-                                     _ditherColor);
+                                     color);
                 continue;
             }
             const int offset =
                     (y - pendingImage.top()) * pendingImage.width() - pendingImage.left();
             for (int x = visible.left(); x <= visible.right(); ++x) {
                 if (paperPixels.isEmpty() || !paperPixels.testBit(offset + x))
-                    row[x] = kobalt::blueNoisePixel(row[x] ^ mask, x, y, _ditherColor) ^ mask;
+                    row[x] = kobalt::blueNoisePixel(row[x] ^ mask, x, y, color) ^ mask;
             }
         }
         clearPendingImage();

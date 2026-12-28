@@ -680,6 +680,8 @@ The draw callback applies the [128 × 128 blue-noise pattern](../../render/blue_
 
 An image that fills a page alone can use display dithering. If a caption or second picture follows, the reader dithers the first image before painting the next element. `OnImageDrawn` reports how many rows were drawn. `OnImageAlphaRow` lets the reader record fully transparent pixels in a one-bit mask allocated only when the deferred image has a hole. Partly transparent pixels are shaded after blending.
 
+On color panels, the reader checks small images after blending and before dithering. When the image covers less than a tenth of the page and no pixel has visible color, it uses grayscale dithering. This keeps small channel differences in gray JPEG ornaments from rounding to a visible color step and triggering a full update.
+
 **Code:** `LVImageScaledDrawCallback` and `LVColorDrawBuf::Draw` in [lvdrawbuf.cpp](crengine/src/lvdrawbuf.cpp), and `PageDrawBuffer` in [engine_document.cpp](adapter/engine_document.cpp).
 
 **Upstream:** not upstream.
