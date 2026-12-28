@@ -11,8 +11,10 @@
 #include "home_return.h"
 #include "instance_lock.h"
 #include "integration.h"
+#include "launcher.h"
 #include "associations.h"
 #include "network.h"
+#include "book_transfer.h"
 #include "hosts/shared/updates/ota.h"
 #include "hosts/shared/updates/success.h"
 #include "build_info.h"
@@ -222,6 +224,11 @@ public:
         connect(qApp, &QGuiApplication::applicationStateChanged, this,
                 [this](Qt::ApplicationState state) {
                     if (state == Qt::ApplicationHidden || state == Qt::ApplicationSuspended) {
+                        // PocketBook may background us for its own connection dialog.
+                        if (transfer.active()
+                            && (!transfer.prompting() || state == Qt::ApplicationSuspended
+                                || get_keylock() > 0))
+                            transfer.finish();
                         interactionTimer.stop();
                         if (auto *handle = windowHandle())
                             handle->setProperty(kobalt::pocketbook::handoff::requested, {});
@@ -248,6 +255,7 @@ public:
                         start->library()->prepareForSleep();
                     updateSleepMode();
                     if (state == Qt::ApplicationActive) {
+                        refreshTransferredBooks();
                         // The task switcher can foreground Kobalt without a launcher request.
                         if (!closing && controller.reading() && !nextHomeBook.isEmpty())
                             closeForReplacement();
@@ -271,6 +279,24 @@ public:
         start->setLibraryExitAction([this] { returnHome(); }, [this] { showIntegration(true); },
                                     shell::StartScreen::Destination::Home);
         start->setKeyboardFactory(host.integrations.keyboard);
+        start->setTransferAction({ [this](QWidget *owner) { return transferBooks(owner); },
+                                   [this] { return transferReason(); } });
+        transfer.stopped = [this](bool books) {
+            updateSleepMode();
+            if (shutdownPending) {
+                shutdownPending = false;
+                controller.closeForShutdown();
+                return;
+            }
+            if (closing) {
+                close();
+                return;
+            }
+            if (!transfer.active() && launcher && currentWidget() == launcher)
+                launcher->setFocus();
+            pendingBooks |= books;
+            refreshTransferredBooks();
+        };
         const auto preferences = controller.preferences();
         libraryEnabled = preferences.value("pocketbook_standalone_mode").toBool();
 #ifdef KOBALT_DEVICE_EVAL
@@ -319,7 +345,7 @@ public:
                 // Invalidate the queued progress read and its first-paint callback.
                 homeProgress.reset();
                 finishOpening();
-                if (!homeReturn.toLibrary(libraryEnabled))
+                if (!homeReturn.toLibrary(libraryEnabled || tryingLibrary))
                     homeReturn.request();
             }
             controller.close();
@@ -334,7 +360,7 @@ public:
             ++launch;
             backgrounded = false;
             // A launch during the reader's save already chose Applications.
-            if (!homeReturn.toLibrary(libraryEnabled) && !closing && !failed
+            if (!homeReturn.toLibrary(libraryEnabled || tryingLibrary) && !closing && !failed
                 && nextHomeBook.isEmpty())
                 homeReturn.request();
             // The e-ink panel already has the last frame. Do not copy it or
@@ -356,7 +382,12 @@ public:
             auto *reader = controller.window();
             opened = controller.path();
             homeReturn.setOrigin(HomeReturn::Origin::Reader);
-            reader->returnHome = [this] { backgroundBook(); };
+            reader->returnHome = [this] {
+                if (tryingLibrary)
+                    controller.close();
+                else
+                    backgroundBook();
+            };
             markCurrentBook(opened, true);
             // A firmware launch can also have a tile in Kobalt Library.
             store.setOpened(opened);
@@ -434,7 +465,7 @@ public:
                 [this](const QString &error) {
                     failed = true;
                     releaseFrame();
-                    if (!homeReturn.toLibrary(libraryEnabled)) {
+                    if (!homeReturn.toLibrary(libraryEnabled || tryingLibrary)) {
                         showError(error);
                         return;
                     }
@@ -520,7 +551,7 @@ public:
             return false;
         // Applications can race a new book launch. Bring the current task
         // forward without cancelling an opening or its save prompt.
-        if (controller.idle() && !openingBook && !(external && failed))
+        if (!transfer.active() && controller.idle() && !openingBook && !(external && failed))
             resumeApplication();
         else if (controller.reading() && nextHomeBook.isEmpty()
                  && !controller.window()->exitPending())
@@ -536,6 +567,8 @@ public:
         if (closing || !QDir::isAbsolutePath(path)
             || !HomeProgress::supportsFileName(QFileInfo(path).fileName()))
             return false;
+        if (transfer.active())
+            transfer.finish();
         if (controller.idle()) {
             start->finishSettingsForOpen([this, path](bool ok) {
                 if (!ok || closing)
@@ -828,7 +861,11 @@ protected:
             stagedUpdate = 0;
             readerota::cancelTransfers();
             closing = true;
-            controller.closeForShutdown();
+            if (transfer.active()) {
+                shutdownPending = true;
+                transfer.finish();
+            } else
+                controller.closeForShutdown();
             return true;
         }
         return QStackedWidget::eventFilter(object, event);
@@ -837,6 +874,12 @@ protected:
     void closeEvent(QCloseEvent *event) override
     {
         readerota::cancelTransfers();
+        if (transfer.active()) {
+            closing = true;
+            event->ignore();
+            transfer.finish();
+            return;
+        }
         if (controller.idle() && pendingWrites) {
             closing = true;
             event->ignore();
@@ -875,6 +918,7 @@ private:
 
     void openExternalBook(const QString &path)
     {
+        tryingLibrary = false;
         external = true;
         finishOpening();
         start->setReaderPreferences(controller.preferences());
@@ -883,10 +927,24 @@ private:
 
     void showApplication()
     {
-        if (libraryEnabled)
+        tryingLibrary = false;
+        if (libraryEnabled) {
             showLibrary();
-        else
-            showIntegration(false);
+            return;
+        }
+        if (!launcher) {
+            launcher = new Launcher(
+                    this, start,
+                    [this] {
+                        tryingLibrary = true;
+                        showLibrary();
+                    },
+                    [this] { transferBooks(launcher); }, [this] { showIntegration(false); },
+                    [this] { close(); });
+            addWidget(launcher);
+        }
+        setCurrentWidget(launcher);
+        launcher->setFocus();
     }
 
     void resumeApplication()
@@ -1047,8 +1105,8 @@ private:
     void tryUpdate()
     {
         // Do not steal focus from Home or interrupt an open, switch or sleep.
-        if (!stagedUpdate || isClosing() || openingBook || backPending || homeReturn.pending()
-            || homeReturn.parked() || !nextHomeBook.isEmpty()
+        if (!stagedUpdate || transfer.active() || isClosing() || openingBook || backPending
+            || homeReturn.pending() || homeReturn.parked() || !nextHomeBook.isEmpty()
             || qApp->applicationState() != Qt::ApplicationActive)
             return;
         if (controller.reading()) {
@@ -1114,7 +1172,7 @@ private:
         const bool pendingFrame = windowHandle()
                 && windowHandle()->property(kobalt::pocketbook::handoff::requested).isValid();
         const bool holdMenu = menuTrialActive && menuTrial % 2 == 0;
-        const bool keepAwake = syncHold
+        const bool keepAwake = transfer.running() || syncHold
                 || (!homeReturn.parked()
                     && (openingBook || workActive || pendingFrame || holdMenu
                         || interactionTimer.isActive())
@@ -1154,6 +1212,32 @@ private:
                 });
     }
 
+    QString transferReason() const
+    {
+        if (closing || transfer.active() || openingBook || !controller.idle())
+            return strings::get("transfer.checking");
+        return {};
+    }
+
+    library::TransferDialog *transferBooks(QWidget *owner)
+    {
+        if (!transferReason().isEmpty())
+            return nullptr;
+        auto *view = transfer.show(owner, bookFolder + "/Kobalt");
+        updateSleepMode();
+        return view;
+    }
+
+    void refreshTransferredBooks()
+    {
+        if (!pendingBooks || closing || qApp->applicationState() != Qt::ApplicationActive)
+            return;
+        pendingBooks = false;
+        requestBookScan(bookFolder + "/Kobalt");
+        if (libraryEnabled || tryingLibrary)
+            store.scan();
+    }
+
     void showIntegration(bool fromLibrary)
     {
         if (integrationNotice)
@@ -1165,7 +1249,7 @@ private:
             if (fromLibrary)
                 setCurrentWidget(start);
             else
-                close();
+                showApplication();
         };
         connect(notice->apply, &QPushButton::clicked, this, [this, notice, fromLibrary, initial] {
             saveIntegration(fromLibrary, initial, notice->choices());
@@ -1228,8 +1312,9 @@ private:
                                                     : "reader.settings_write_error_description");
                                 } else {
                                     libraryEnabled = selected.showLibrary;
+                                    tryingLibrary = false;
                                     if (!selected.showLibrary)
-                                        close();
+                                        showApplication();
                                     else if (fromLibrary)
                                         setCurrentWidget(start);
                                     else
@@ -1258,7 +1343,11 @@ private:
     bool layoutRepairPending = false;
     QTimer interactionTimer;
     storage::RecordWriter artworkWrites;
-    Integration *integrationNotice = nullptr;
+    Launcher *launcher = nullptr;
+    bool tryingLibrary = false;
+    QPointer<Integration> integrationNotice;
+    BookTransfer transfer;
+    bool pendingBooks = false, shutdownPending = false;
     bool libraryEnabled = false;
     storage::RecordWriter writes{ storage::RecordWriter::Delivery::All };
     std::shared_ptr<HomeProgress> homeProgress;

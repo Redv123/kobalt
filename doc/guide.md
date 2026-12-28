@@ -27,12 +27,12 @@ This guide explains how Kobalt works, what it does with your reading data, how i
 
 ## Send books over Wi-Fi
 
-1. Connect your Kobo and phone or computer to the same trusted Wi-Fi network. No internet connection is needed. The connection is local and unencrypted. Some guest networks prevent devices from reaching each other.
-2. Choose **More > Transfer books** in Kobalt Library or **Transfer books** in Manage Kobalt. The latter also works with the Library turned off.
-3. Scan the QR code. Alternatively, type the full address shown on your Kobo into a browser and enter the four-digit PIN.
-4. Choose books or drop them onto the page. Keep the page open until the transfers finish, then tap **Done** on your Kobo.
+1. Connect your Kobo or PocketBook and your phone or computer to the same trusted Wi-Fi network. No internet connection is needed. The connection is local and unencrypted. Some guest networks prevent devices from reaching each other.
+2. Choose **More > Transfer Books** in Kobalt Library. With the Library off, choose **Transfer Books** in Manage Kobalt on Kobo or in the Kobalt menu on PocketBook. If needed, PocketBook prompts you to connect.
+3. Scan the QR code. Alternatively, type the full address shown on your reader into a browser and enter the four-digit PIN.
+4. Choose books or drop them onto the page. Keep the page open until the transfers finish, then tap **Done** on your reader.
 
-You can send several DRM-free EPUB or KEPUB books at once, up to 200 MB each. Anyone with the QR link or pairing code on your network can send books while the screen is active. The page cannot list or download your books. See [Transfer books](reader/library.md#transfer-books) for file locations and interruptions.
+You can send several DRM-free EPUB or KEPUB books at once, up to 200 MB each. Anyone with the QR link or pairing code on your network can send books while the screen is active. The page cannot list or download your books. See [Transfer Books](reader/library.md#transfer-books) for file locations and interruptions.
 
 ## Syncing your progress
 

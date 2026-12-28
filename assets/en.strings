@@ -340,11 +340,12 @@
 "library.search" = "Search library";
 "library.search_placeholder" = "Title, author or series";
 "pocketbook.starting" = "Starting Kobalt…";
-"pocketbook.integration" = "PocketBook integration";
+"pocketbook.try_library" = "Try Library";
+"pocketbook.integration" = "System Integration";
 "pocketbook.integration_intro" = "Choose how to open your books and where to browse them.";
 "pocketbook.show_kobalt_library_description" = "Open Kobalt's Library from Applications and when you close a book.";
 "pocketbook.change_default" = "To change this later, open Kobalt from PocketBook's Applications menu.";
-"pocketbook.change_library" = "To change this later, open More (⋯) > PocketBook integration in Kobalt's Library.";
+"pocketbook.change_library" = "To change this later, open More (⋯) > System Integration in Kobalt's Library.";
 "pocketbook.continue" = "Continue";
 "pocketbook.finish" = "Finish";
 "pocketbook.integration_restore_error" = "Couldn't change the default EPUB reader or restore your Library setting. Check both choices and try again.";
@@ -406,8 +407,9 @@
 "library.check_at_start_description" = "Looks for added, changed and removed files.";
 "library.rescan" = "Rescan all folders";
 "library.rescan_books" = "Rescan books";
-"transfer.title" = "Transfer books";
+"transfer.title" = "Transfer Books";
 "transfer.offline" = "Connect to Wi-Fi to transfer books.";
+"transfer.no_address" = "Couldn't get a Wi-Fi address. Check your connection and try again.";
 "transfer.checking" = "Wait for the Library to finish scanning or rescan your books.";
 "transfer.instructions" = "On the same Wi-Fi network, scan this code or open the address in your browser.";
 "transfer.private" = "Books will only appear in Kobalt Library.";

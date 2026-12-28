@@ -141,6 +141,17 @@ void TransferDialog::message(const QString &text, bool closing)
     fitCard();
 }
 
+void TransferDialog::connecting()
+{
+    message(strings::get("kosync.connecting"));
+    finish->setText(strings::get("common.cancel"));
+}
+
+void TransferDialog::connectionFailed()
+{
+    message(strings::get("transfer.no_address"));
+}
+
 void TransferDialog::importing()
 {
     message(strings::get("transfer.importing"), true);

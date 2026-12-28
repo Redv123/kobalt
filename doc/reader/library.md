@@ -32,8 +32,8 @@ The reader checks the selected book again before closing. If it is unavailable o
 
 ## Library views
 
-- The Library shows books in the folders you add and books opened individually. On Kobo and Tolino, turn on [Show Kobalt Library](#kobo-and-tolino) to add a tab. On PocketBook, open Kobalt in Applications and select **Show Kobalt Library**. You can change this choice later in More > PocketBook integration. The default EPUB reader is a separate choice. Opening an EPUB from PocketBook Home or Library still opens that book directly. With Show Kobalt Library on, the Library button closes it and opens the shelf.
-  - On PocketBook, press physical Home in any book. With Show Kobalt Library off, tap **Back** in the toolbar to return to Home. In Kobalt Library, choose **More > Home**. Returning to Home saves the displayed page and keeps the reader open while the task stays alive. Returning to the same unchanged book resumes that page. If PBReader moved to a different passage, Kobalt follows it in the live reader, including a move backward. Kobalt reopens the book if it cannot locate the passage exactly or the file or profile changed. Choosing a different book closes the current one first. Home uses the KOSync close setting. Only closing the book can show the finish prompt. You can still close the task from the system task manager.
+- The Library shows books in the folders you add and books opened individually. On Kobo and Tolino, turn on [Show Kobalt Library](#kobo-and-tolino) to add a tab. On PocketBook, choose **Applications > Kobalt > Try Library** to browse for this session. To open the shelf on every launch, choose **System Integration > Show Kobalt Library**. You can change this choice later in More > System Integration. The default EPUB reader is a separate choice. Opening an EPUB from PocketBook Home or Library still opens that book directly. With Show Kobalt Library on, the Library button closes it and opens the shelf.
+  - On PocketBook, press physical Home in any book. With Show Kobalt Library off, **Back** returns to the trial shelf for books opened there and to Home for books opened from PocketBook. In Kobalt Library, choose **More > Home**. Returning to Home saves the displayed page and keeps the reader open while the task stays alive. Returning to the same unchanged book resumes that page. If PBReader moved to a different passage, Kobalt follows it in the live reader, including a move backward. Kobalt reopens the book if it cannot locate the passage exactly or the file or profile changed. Choosing a different book closes the current one first. Home uses the KOSync close setting. Only closing the book can show the finish prompt. You can still close the task from the system task manager.
 
 - On PocketBook, the Library scans the internal books folder and supported files at the root of a mounted SD card (`/mnt/ext2`) and in its subfolders. The scanner skips hidden files, hidden folders and symbolic links. After inserting a card, choose More > Rescan books. Scanning with the card removed keeps its catalog entries.
 
@@ -105,13 +105,13 @@ On Kobo, Tolino, PocketBook, Kindle, Android and desktop, open UTF-8 files with 
 
 Kobalt keeps your Markdown position and annotations in its profile. Empty files, invalid UTF-8, binary files and Markdown files larger than 10 MiB are not supported.
 
-## Transfer books
+## Transfer Books
 
-- On Kobo, [send books from a browser](../guide.md#send-books-over-wi-fi) while Wi-Fi is connected. Each session has a new link and code. The receiver closes after ten minutes without activity.
-- **Manage Kobalt** saves to `Books/Kobalt/` on internal storage. **Kobalt Library** uses the same folder unless the active shelf is private. A private shelf receives books in `.adds/kobalt/books/` and refreshes only in Kobalt.
+- On Kobo and PocketBook, [send books from a browser](../guide.md#send-books-over-wi-fi) while Wi-Fi is connected. Each session has a new link and code. The receiver closes after ten minutes without activity.
+- Books go to `Books/Kobalt/` on internal storage. On Kobo, a private shelf in **Kobalt Library** receives books in `.adds/kobalt/books/` and refreshes only in Kobalt.
 - The receiver accepts unprotected `.epub`, `.kepub.epub` and `.epub3` files. Nickel's converted `.txt.epub` files need their original chapter paths and are excluded. If a name is taken, Kobalt adds a number before the extension. The original book and its reading position stay intact.
 - **Stop transfer** cancels the current upload. Sleep, USB storage access and a change of network also end the connection. Completed books stay on the device. Start a new session to retry an interrupted book.
-- **Done** closes the receiver and asks Nickel to import completed public books in one batch. The open Library checks for changes even if automatic checks are off. A successful upload means the file was saved. My Books can take longer or skip a book if its format or folder is excluded.
+- **Done** closes the receiver and asks Nickel or PocketBook to scan for completed public books. The open Kobalt Library checks for changes even if automatic checks are off. A successful upload means the file was saved. The device library can take longer or skip a book if its format or folder is excluded.
 
 ## Kobo and Tolino
 

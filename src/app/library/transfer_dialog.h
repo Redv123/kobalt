@@ -10,6 +10,8 @@ class TransferDialog final : public ui::ModalOverlay
 public:
     TransferDialog(QWidget *parent, bool privateShelf);
     void updateStatus(const TransferStatus &state, bool wifiLost = false);
+    void connecting();
+    void connectionFailed();
     void importing();
     void importFailed();
     std::function<void()> done, hidden;

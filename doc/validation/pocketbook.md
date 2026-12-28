@@ -55,11 +55,21 @@ With idle sleep enabled, start a search in a large book and leave the device unt
 On the Era Lite PB710, the named Applications tile uses a `U_kobalt` entry in `system/config/desktop/view.json` and the same ID in the Applications group's `apps` list. Its launcher is `/mnt/ext1/applications/kobalt.app`. Its regular and focused icons are `applications/icons/kobalt-pbec-106x110.bmp` and `applications/icons/kobalt-pbec-106x110_f.bmp`.
 
 - The USB website installer backs up the Applications layout and file associations, then puts `kobalt.app` first in the `epub:` and `epub3:` rows in `system/config/extensions.cfg`. It saves each previous default in `applications/kobalt/installation/associations.json`. Turning off Use Kobalt as the default EPUB reader restores those readers and keeps Kobalt in Open with.
-- On a fresh manual installation, open PocketBook integration from Applications with both options off. Choose Use Kobalt as the default EPUB reader and select Finish. Check the EPUB and EPUB3 entries when the device defines both. On a PB710 with only an EPUB entry, check that Kobalt becomes the first reader and the existing readers stay in the list. Repeat with the EPUB entry supplied by the firmware instead of a user override.
-- Turn on Show Kobalt Library, select Continue and open More > PocketBook integration. Check that both choices are on. Turn off the default reader and verify that Applications still opens the Library. Repeat from System in an open book. Changing only Library visibility or upgrading must leave associations alone.
+- On a fresh manual installation, choose Applications > Kobalt > System Integration with both options off. Choose Use Kobalt as the default EPUB reader and select Finish. Check the EPUB and EPUB3 entries when the device defines both. On a PB710 with only an EPUB entry, check that Kobalt becomes the first reader and the existing readers stay in the list. Repeat with the EPUB entry supplied by the firmware instead of a user override.
+- Turn on Show Kobalt Library, select Continue and open More > System Integration. Check that both choices are on. Turn off the default reader and verify that Applications still opens the Library. Repeat from System in an open book. Changing only Library visibility or upgrading must leave associations alone.
 - Open a Markdown file in Kobalt's Library. Check that closing and reopening restores the position in Kobalt and leaves PocketBook's recent books and startup book unchanged.
 
 An extra Applications tile named `@._kobalt` can appear after copying the launcher from macOS. PocketBook also lists the hidden AppleDouble file `applications/._kobalt.app` as an app. Remove that sidecar if present and keep `applications/kobalt.app`, the real launcher.
+
+## Launcher
+
+With Show Kobalt Library off, choose Try Library. Open a book, then tap Back to return to the shelf. Check that More > System Integration still shows the Library setting off. Relaunch Kobalt and verify that the menu appears. Test Exit Kobalt, hardware Back and a tap outside the menu on separate launches. Each should close the task. Enable Show Kobalt Library and verify that a fresh launch opens the shelf directly.
+
+## Wi-Fi transfer
+
+With Show Kobalt Library off, open Kobalt from Applications. Choose Transfer Books offline and verify that the Wi-Fi picker opens. Cancel and check that no receiver starts. Try again, connect and verify that the QR code appears. On an existing Wi-Fi connection, check that it opens directly. Transfer two EPUBs and tap Done. Check that the menu returns and both titles appear in PocketBook Library without a manual scan.
+
+Repeat from More in Kobalt Library with automatic checks off. Verify that Done refreshes the shelf. Disconnect Wi-Fi during another upload and confirm that only completed books remain. Check that normal standby resumes.
 
 ## Reader updates
 
