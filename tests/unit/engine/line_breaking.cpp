@@ -90,8 +90,9 @@ static void checkJustifiedParagraph()
     auto *language = TextLangMan::getTextLangCfg(lString32(U"en"), true);
     ldomDocument document;
     const auto starts = [&](const lString32 &text, int width, int alignment, bool light,
-                            bool cached, int indent = 0) {
+                            bool cached, int indent = 0, bool legacy = false) {
         LFormattedText block;
+        block.GetBuffer()->balance_justified_prose = !legacy;
         if (light)
             block.requestLightFormatting();
         block.setStrut(font->getHeight(), font->getBaseline());
@@ -105,6 +106,13 @@ static void checkJustifiedParagraph()
             const auto *line = block.GetLineInfo(i);
             require(line->word_count > 0, "Empty justified line");
             result.append(line->words[0].t.start);
+            if ((alignment & LTEXT_HYPHENATE) && i + 1 < block.GetLineCount()) {
+                const int next = block.GetLineInfo(i + 1)->words[0].t.start;
+                const auto &last = line->words[line->word_count - 1];
+                require(bool(last.flags & LTEXT_WORD_CAN_HYPH_BREAK_LINE_AFTER)
+                                == (text[next - 1] != ' '),
+                        "Hyphen mark disagrees with the selected line break");
+            }
         }
         return result;
     };
@@ -121,6 +129,22 @@ static void checkJustifiedParagraph()
                              U"even to look for them.” Then we drifted into other matters.");
     for (bool light : { false, true }) {
         for (bool cached : { false, true }) {
+            // The dictionary allows win-dow and trav-ellers. The second
+            // split would leave two consecutive lines ending in hyphens.
+            const int hyphens = LTEXT_ALIGN_WIDTH | LTEXT_HYPHENATE;
+            require(starts(prose, 576, hyphens, light, cached, 0, true)
+                                    == QVector<int>({ 0, 34, 70, 104 })
+                            && starts(prose, 576, hyphens, light, cached)
+                                    == QVector<int>({ 0, 34, 66, 104 }),
+                    "Paragraph plan did not keep just the useful dictionary break");
+            // Splitting a word that fit on the previous line can also
+            // improve the following lines, even when greedy kept it whole.
+            require(starts(prose, 256, hyphens, light, cached)
+                            == QVector<int>({ 0, 12, 27, 42, 59, 70, 87, 104, 120 }),
+                    "Paragraph plan missed a useful earlier dictionary break");
+            require(starts(prose, 320, hyphens, light, cached)
+                            == starts(prose, 320, hyphens, light, cached, 0, true),
+                    "Balancing added two hyphens for one loose line");
             const auto quote = starts(narrow, 312, LTEXT_ALIGN_WIDTH, light, cached);
             require(quote.size() == 4 && quote[1] == 12 && quote[2] == 23,
                     "Justification stretched two short words to avoid a single-word line");
@@ -245,13 +269,13 @@ static void checkJustificationSwitch()
 {
     kobalt::EngineDocument model(kobalt::test::readerFonts());
     model.setUserStyleSheet("p { -cr-only-if: -full-featured; font-size: 2em !important; }");
-    open(model,
-         "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>"
-         "html,body,p{margin:0;padding:0;text-indent:0;text-align:justify;hyphens:none}"
-         "</style></head><body><p lang='en'>The old man took a seat by the window and watched "
-         "the last of the travellers disappear into the evening mist beyond the trees.</p>"
-         "</body></html>",
-         QSize(560, 480));
+    const QByteArray book =
+            "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>"
+            "html,body,p{margin:0;padding:0;text-indent:0;text-align:justify;hyphens:none}"
+            "</style></head><body><p lang='en'>The old man took a seat by the window and watched "
+            "the last of the travellers disappear into the evening mist beyond the trees.</p>"
+            "</body></html>";
+    open(model, book, QSize(560, 480));
     const auto apply = [&](bool legacy) {
         require(model.applyAppearance(kobalt::appearance::Patch(
                         { { "text_alignment", "justify" }, { "legacy_justification", legacy } })),
@@ -263,15 +287,40 @@ static void checkJustificationSwitch()
     require(!balanced.isNull() && !greedy.isNull() && balanced != greedy
                     && apply(false) == balanced,
             "Switching justification did not replace and restore the page");
-    // The publisher disables hyphens. Forcing them on must still let the
-    // language dictionary split words in either justification mode.
-    require(model.setHyphenation("on"), "Could not enable automatic hyphenation");
+    // At this width automatic hyphenation changes both versions. The
+    // publisher can opt in, or the reader can override a prohibition.
+    const QSize size(576, 480);
+    open(model, book, size);
+    const auto unbroken = apply(false);
+    require(model.setHyphenation("on"), "Could not force automatic hyphenation");
     const auto hyphenated = model.image(0);
-    require(!hyphenated.isNull() && hyphenated != greedy && hyphenated != balanced
-                    && apply(true) == hyphenated && apply(false) == hyphenated,
-            "Justification interfered with automatic hyphenation");
-    require(model.setHyphenation("auto") && model.image(0) == balanced,
-            "Returning to publisher hyphenation did not restore balanced breaks");
+    const auto legacyHyphenated = apply(true);
+    require(!hyphenated.isNull() && hyphenated != unbroken && hyphenated != legacyHyphenated
+                    && apply(false) == hyphenated,
+            "Switching justification did not restore the hyphenated paragraph");
+    require(model.setHyphenation("auto") && model.image(0) == unbroken,
+            "Publisher prohibition on hyphenation was ignored");
+    open(model, QByteArray(book).replace("hyphens:none", "hyphens:auto"), size);
+    require(model.setHyphenation("auto") && apply(false) == hyphenated
+                    && apply(true) == legacyHyphenated,
+            "Publisher and forced automatic hyphenation disagree");
+    require(model.setHyphenation("off") && apply(false) == unbroken,
+            "Disabling hyphenation did not restore whole-word wrapping");
+    // A word can opt out even when the paragraph allows automatic breaks.
+    auto mixed = book;
+    mixed.replace("hyphens:none", "hyphens:auto");
+    mixed.replace("window", "<span style='hyphens:none'>window</span>");
+    open(model, mixed, size);
+    const auto windowLines = [&] {
+        const auto hits = model.searchPage("window", 0).hits;
+        require(hits.size() == 1, "Could not locate the word spanning the break");
+        return model.rangeRects(hits.first().start, hits.first().end).size();
+    };
+    require(model.setHyphenation("auto") && !apply(false).isNull() && windowLines() == 1,
+            "Automatic hyphenation split a word protected by its inline style");
+    require(model.setHyphenation("on") && windowLines() == 2,
+            "Forced hyphenation did not override the inline style");
+    require(model.setHyphenation("off"), "Could not disable automatic hyphenation");
     // On left-aligned text, even a stylesheet conditional on the engine's
     // capabilities should see the same renderer in both modes.
     require(model.applyAppearance(kobalt::appearance::Patch({ { "text_alignment", "left" } })),

@@ -1003,12 +1003,22 @@ int main(int argc, char **argv)
                 "A mode change saved the wrong document cache identity");
         require(samePixels(plainAgain.image(0), parsed.image(0)),
                 "A mode change saved different cached pages");
-        // Switch only the line breaker, in both directions. Each changed
-        // layout should be rebuilt once while the parsed document survives.
+        // Switching hyphenation or the line breaker must rebuild the layout
+        // only once while preserving the parsed document.
         auto justified = settings;
         justified["text_alignment"] = "justify";
-        for (bool legacy : { false, true, false }) {
-            justified["legacy_justification"] = legacy;
+
+        struct Wrapping
+        {
+            bool legacy;
+            const char *hyphenation;
+        };
+
+        for (auto mode :
+             { Wrapping{ false, "off" }, Wrapping{ true, "off" }, Wrapping{ false, "off" },
+               Wrapping{ false, "on" }, Wrapping{ true, "on" }, Wrapping{ false, "on" } }) {
+            justified["legacy_justification"] = mode.legacy;
+            justified["hyphenation"] = mode.hyphenation;
             {
                 kobalt::EngineDocument changed(kobalt::test::readerFonts());
                 opened(changed, fingerprint, policy, justified);

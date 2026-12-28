@@ -610,7 +610,11 @@ On a narrow line, avoiding a lone word could stretch two short words across the 
 
 To avoid scoring short paragraphs, Blaze skips text whose natural advance fits within the combined measure of the first two lines. This can skip three short lines when long words prevent a close fit.
 
-The search uses fixed storage for up to 2048 characters, 256 words and 64 lines. It requires ordinary breakable spaces, a fixed measure apart from indentation, and no hyphenation or space shrinking. Unsupported paragraphs take the ordinary path before the first line is emitted.
+When the computed style allows hyphenation, the reference layout includes the breaks chosen by `tryHyphenBreak`. Each boundary has room for one such split alongside up to three whole-word ends. If ordinary wrapping kept the last word whole, splitting it can leave room for text moved down from the preceding line. The search uses the source language and font, accounts for the mark on the first fragment only and sets the drawing flags only for chosen splits. It leaves words spanning styles and splits inside shaping clusters to the ordinary formatter.
+
+A hyphenated plan cannot increase either loose-line count, the number of one-word lines or the number of consecutive hyphen pairs. Extra hyphens are limited to the larger reduction in the two loose-line counts. A line improving across both thresholds earns at most one extra hyphen.
+
+The search uses fixed storage for up to 2048 characters, 256 words and 64 lines. It requires ordinary breakable spaces, a fixed measure apart from indentation and no space shrinking. Unsupported paragraphs take the ordinary path before the first line is emitted.
 
 Separate loops validate break flags and nondecreasing advances so the compiler can check several characters at once. The search stops testing earlier starts once even the shortest viable line is too wide. For a planned paragraph with a single source, light formatting can skip the second check for internal collapsed spaces and ignored characters. Full formatting still builds individual words for drawing.
 
