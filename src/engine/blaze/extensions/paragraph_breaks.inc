@@ -50,7 +50,10 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
                              const int *ends, const int *spaces, int words, Boundary boundary,
                              int choices, bool changed)
 {
-    constexpr int budget = 3;
+    // Scale the per-line allowance with the opening font. The one-pixel
+    // limit on any individual space stays the same at every size.
+    const int font = static_cast<LVFont *>(fmt->m_srcs[0]->t.font)->getSize();
+    const int budget = std::max(3, std::min(6, (3 * font + 16) / 32));
     const int *advance = fmt->m_advance;
     LineEnd points[ParagraphPlan::maxWords + ParagraphPlan::maxLines + 1];
     points[0] = {0, 0, -1};
@@ -107,42 +110,59 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
         return stretch * stretch * stretch;
     };
     struct Score : Spread {
-        double cost = 0;
+        double cost = 0, adjustment = 0;
+        int jumps = 0;
+        bool penultimate = false;
         bool shortTail = false, tinyTail = false;
     };
     auto measure = [&](const Route &route, int count) {
         Score score;
+        int previous = -1;
         for (int line = 1; line <= count; ++line) {
             const int a = route[line - 1], b = route[line];
             const int start = points[a].word, end = gapsBefore(b);
             const int extra = unused(a, b);
             score.cost += cost(extra, end - start, b == last);
             if (b == last) {
+                score.penultimate = points[a].split();
                 score.shortTail = start == end;
                 score.tinyTail = extra > rest * 0.88;
             } else {
-                score.add(extra, end - start, spaces[end] - spaces[start]);
+                const int natural = spaces[end] - spaces[start];
+                score.add(extra, end - start, natural);
+                const double ratio = natural > 0 ? double(extra) / natural : 0.;
+                score.adjustment += std::abs(ratio);
+                // With a quarter-space shrink limit, the tightest spacing
+                // class cannot occur. Only a jump from normal to very loose
+                // (or back) skips a class.
+                const int fit = ratio <= 0.5 ? 0 : ratio <= 1 ? 1 : 2;
+                score.jumps += previous >= 0 && std::abs(fit - previous) > 1;
+                previous = fit;
                 score.hyphens += points[b].split();
                 score.adjacent += points[a].split() && points[b].split();
             }
         }
         return score;
     };
-    Score best = measure(current, lines);
+    const Score original = measure(current, lines);
+    Score best = original;
     if (!best.loose)
         return false;
 
-    // Keep one cheapest prefix per end. Six nearby boundaries and the
-    // paragraph end suffice for either the current height or one line less.
+    // Each prefix group is sorted. Once a cost cannot enter the best four,
+    // the rest of that group cannot either. All four share one width check.
+    constexpr int ranks = 4;
+    constexpr int slots = 7; // Six nearby breaks and the paragraph end.
     struct Prefix {
-        double cost;
         int end;
+        int size;
+        double cost[ranks];
     };
-    constexpr int slots = 7;
     Prefix rows[2][slots];
-    rows[0][0] = {0, 0};
+    rows[0][0] = {0, 1, {0}};
     struct Step {
-        short end, parent;
+        short end;
+        unsigned char parent[ranks]; // Encodes the previous slot and rank.
     };
     Step path[ParagraphPlan::maxLines + 1][slots];
     int finalSlot[2] = {-1, -1};
@@ -154,8 +174,9 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
         int count = 0;
         auto visit = [&](int b) {
             const int end = gapsBefore(b);
-            double least = 0;
-            int parent = -1;
+            auto &group = next[count];
+            auto &step = path[line][count];
+            group.size = 0;
             for (int i = 0; i < reachable; ++i) {
                 const int a = prev[i].end, start = points[a].word;
                 if (a >= b || (points[b].split() && start == end))
@@ -163,15 +184,28 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
                 const int extra = unused(a, b);
                 if (extra < -budget || extra < capacity[start] - capacity[end])
                     continue;
-                const double total = prev[i].cost + cost(extra, end - start, b == last);
-                if (parent < 0 || total < least) {
-                    least = total;
-                    parent = i;
+                const double edge = cost(extra, end - start, b == last);
+                for (int rank = 0; rank < prev[i].size; ++rank) {
+                    const double total = prev[i].cost[rank] + edge;
+                    if (group.size == ranks && total >= group.cost[ranks - 1])
+                        break;
+                    int at = group.size;
+                    while (at && total < group.cost[at - 1]) {
+                        if (at < ranks) {
+                            group.cost[at] = group.cost[at - 1];
+                            step.parent[at] = step.parent[at - 1];
+                        }
+                        --at;
+                    }
+                    group.cost[at] = total;
+                    step.parent[at] = i * ranks + rank;
+                    if (group.size < ranks)
+                        ++group.size;
                 }
             }
-            if (parent >= 0) {
-                path[line][count] = {short(b), short(parent)};
-                next[count++] = {least, b};
+            if (group.size) {
+                group.end = step.end = b;
+                ++count;
             }
         };
         if (line < lines) {
@@ -179,34 +213,48 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
                  b <= std::min(last - 1, current[line] + 3); ++b)
                 visit(b);
         }
-        if (line >= lines - 1)
+        if (line >= lines - 1) {
             visit(last);
-        if (line >= lines - 1 && count && next[count - 1].end == last)
-            finalSlot[lines - line] = count - 1;
+            if (count && next[count - 1].end == last)
+                finalSlot[lines - line] = count - 1;
+        }
         reachable = count;
     }
     for (int n = lines; n >= lines - 1; --n) {
-        Route candidate;
-        int parent = finalSlot[lines - n];
-        if (parent < 0)
+        const int slot = finalSlot[lines - n];
+        if (slot < 0)
             continue;
-        for (int i = n; i > 0; --i) {
-            const auto step = path[i][parent];
-            candidate[i] = step.end;
-            parent = step.parent;
+        const auto &lastGroup = rows[n & 1][slot];
+        for (int rank = 0; rank < lastGroup.size; ++rank) {
+            if (lastGroup.cost[rank] >= best.cost - 1e-8)
+                break;
+            Route candidate;
+            int parent = slot * ranks + rank;
+            for (int i = n; i > 0; --i) {
+                const auto &step = path[i][parent / ranks];
+                candidate[i] = step.end;
+                parent = step.parent[parent % ranks];
+            }
+            candidate[0] = 0;
+            const auto score = measure(candidate, n);
+            // The score chooses which paths to inspect. These checks compare
+            // each complete paragraph to the original, including the tail.
+            if (score.adjustment > original.adjustment + 1e-8 || score.jumps > original.jumps
+                || score.penultimate > original.penultimate || score.hyphens > original.hyphens)
+                continue;
+            if (score.loose > best.loose || score.veryLoose > best.veryLoose
+                || (score.loose == best.loose && score.veryLoose == best.veryLoose)
+                || score.peak > best.peak || score.widest > best.widest
+                || score.variance() >= best.variance() - 1e-10 || score.singles > best.singles
+                || score.adjacent > best.adjacent || score.hyphens > best.hyphens
+                        + std::max(best.loose - score.loose, best.veryLoose - score.veryLoose)
+                || score.shortTail > best.shortTail || score.tinyTail > best.tinyTail)
+                continue;
+            best = score;
+            winningLines = n;
+            std::copy_n(candidate, n + 1, winner);
+            break;
         }
-        candidate[0] = 0;
-        const auto score = measure(candidate, n);
-        const int saved = std::max(best.loose - score.loose, best.veryLoose - score.veryLoose);
-        if (!saved || score.loose > best.loose || score.veryLoose > best.veryLoose
-            || score.cost >= best.cost - 1e-8 || score.peak > best.peak || score.widest > best.widest
-            || score.variance() >= best.variance() - 1e-10 || score.singles > best.singles
-            || score.adjacent > best.adjacent || score.hyphens > best.hyphens + saved
-            || score.shortTail > best.shortTail || score.tinyTail > best.tinyTail)
-            continue;
-        best = score;
-        winningLines = n;
-        std::copy_n(candidate, n + 1, winner);
     }
     if (!winningLines)
         return false;

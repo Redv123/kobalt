@@ -172,16 +172,13 @@ static void checkJustifiedParagraph()
             require(starts(prose, 256, hyphens, light, cached)
                             == QVector<int>({ 0, 12, 27, 42, 59, 70, 87, 104, 120 }),
                     "Paragraph plan missed a useful earlier dictionary break");
-            // The wider search can now remove two very loose lines at 320,
-            // paying for two additional, non-adjacent hyphens. One more
-            // pixel leaves only one very loose line to improve.
-            require(starts(prose, 320, hyphens, light, cached, 0, true)
+            // The cheapest wider path at 320 saves two very loose lines
+            // but adds two dictionary splits. Retain the original instead.
+            require(starts(prose, 320, hyphens, light, cached)
                                     == QVector<int>({ 0, 19, 38, 54, 77, 96, 111 })
-                            && starts(prose, 320, hyphens, light, cached)
-                                    == QVector<int>({ 0, 17, 34, 50, 70, 92, 111 })
                             && starts(prose, 321, hyphens, light, cached)
                                     == starts(prose, 321, hyphens, light, cached, 0, true),
-                    "Extra hyphens did not respect the reduction in very loose lines");
+                    "The second pass introduced extra dictionary splits");
             const auto quote = starts(narrow, 312, LTEXT_ALIGN_WIDTH, light, cached);
             require(quote.size() == 4 && quote[1] == 12 && quote[2] == 23,
                     "Justification stretched two short words to avoid a single-word line");
@@ -209,6 +206,28 @@ static void checkJustifiedParagraph()
             }
         }
     }
+    // At 24, 40 and 80 px this passage needs exactly three, four and six
+    // pixels respectively to fit. A pixel less room must lose that break.
+    const lString32 genius(U"“They say that genius is an infinite capacity for taking pains,” "
+                           U"he remarked with a smile. “It’s a very bad definition, but it does "
+                           U"apply to detective work.”");
+    const auto originalFont = font;
+    for (int size : { 24, 40, 80 }) {
+        font = fontMan->GetFont(size, 400, false, css_ff_serif, lString8("Libron"));
+        require(!font.isNull(), "Missing font for scaled spacing");
+        const int width = size == 24 ? 732 : size == 40 ? 978 : 1953;
+        const QVector<int> expected =
+                size == 24 ? QVector<int>{ 0, 65, 132 } : QVector<int>{ 0, 50, 104 };
+        for (bool light : { false, true }) {
+            require(starts(genius, width, LTEXT_ALIGN_WIDTH, light, false, size) == expected
+                            && starts(genius, width - 1, LTEXT_ALIGN_WIDTH, light, false, size)
+                                    != expected
+                            && starts(genius, width, LTEXT_ALIGN_WIDTH, light, false, size, true)
+                                    != expected,
+                    "The paragraph allowance did not follow the bounded font size");
+        }
+    }
+    font = originalFont;
     // Cross each limit independently. The prefix has different greedy
     // and planned starts, so falling back only at the end is detectable.
     lString32 manyWords(prose), manyLines(prose), large(prose);
