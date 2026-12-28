@@ -90,7 +90,8 @@ static void checkJustifiedParagraph()
     auto *language = TextLangMan::getTextLangCfg(lString32(U"en"), true);
     ldomDocument document;
     const auto starts = [&](const lString32 &text, int width, int alignment, bool light,
-                            bool cached, int indent = 0, bool legacy = false) {
+                            bool cached, int indent = 0, bool legacy = false,
+                            QVector<int> *firstWidths = nullptr) {
         LFormattedText block;
         block.GetBuffer()->balance_justified_prose = !legacy;
         if (light)
@@ -106,6 +107,10 @@ static void checkJustifiedParagraph()
             const auto *line = block.GetLineInfo(i);
             require(line->word_count > 0, "Empty justified line");
             result.append(line->words[0].t.start);
+            if (i == 0 && firstWidths) {
+                for (int j = 0; j < line->word_count; ++j)
+                    firstWidths->append(line->words[j].width);
+            }
             if ((alignment & LTEXT_HYPHENATE) && i + 1 < block.GetLineCount()) {
                 const int next = block.GetLineInfo(i + 1)->words[0].t.start;
                 const auto &last = line->words[line->word_count - 1];
@@ -127,8 +132,33 @@ static void checkJustifiedParagraph()
     // down lowers the cubic cost but makes adjacent lines less even.
     const lString32 dialogue(U"“There you are right,” I said. “I know no more than the dead where "
                              U"even to look for them.” Then we drifted into other matters.");
+    const lString32 jo(
+            U"Jo, thus apostrophized, gives a slouch backward, and another slouch forward, "
+            U"and another slouch to each side, and confronts the eloquent Chadband with evident "
+            U"doubts of his intentions.");
+    QVector<int> normal, tight;
+    starts(jo, 977, LTEXT_ALIGN_WIDTH, false, false, 32, true, &normal);
+    starts(jo, 974, LTEXT_ALIGN_WIDTH, false, false, 32, false, &tight);
+    require(normal.size() == tight.size(), "Unexpected word count on the tightened line");
+    int removed = 0;
+    for (int j = 0; j < normal.size(); ++j) {
+        const int difference = normal[j] - tight[j];
+        require(difference == 0 || difference == 1, "A gap lost more than a pixel");
+        removed += difference;
+    }
+    require(removed == 3 && normal.last() == tight.last(),
+            "Tightening did not remove three pixels from interior spaces");
     for (bool light : { false, true }) {
         for (bool cached : { false, true }) {
+            // A 977 px measure fits this in three lines at natural spacing.
+            // At 974 the first line can still fit by borrowing three pixels.
+            const auto natural = starts(jo, 977, LTEXT_ALIGN_WIDTH, light, cached, 32, true);
+            require(natural == QVector<int>({ 0, 61, 124 })
+                            && starts(jo, 974, LTEXT_ALIGN_WIDTH, light, cached, 32) == natural
+                            && starts(jo, 974, LTEXT_ALIGN_WIDTH, light, cached, 32, true).size()
+                                    == 4
+                            && starts(jo, 973, LTEXT_ALIGN_WIDTH, light, cached, 32).size() == 4,
+                    "Paragraph tightening exceeded its budget or missed a shorter layout");
             // The dictionary allows win-dow and trav-ellers. The second
             // split would leave two consecutive lines ending in hyphens.
             const int hyphens = LTEXT_ALIGN_WIDTH | LTEXT_HYPHENATE;
@@ -142,9 +172,16 @@ static void checkJustifiedParagraph()
             require(starts(prose, 256, hyphens, light, cached)
                             == QVector<int>({ 0, 12, 27, 42, 59, 70, 87, 104, 120 }),
                     "Paragraph plan missed a useful earlier dictionary break");
-            require(starts(prose, 320, hyphens, light, cached)
-                            == starts(prose, 320, hyphens, light, cached, 0, true),
-                    "Balancing added two hyphens for one loose line");
+            // The wider search can now remove two very loose lines at 320,
+            // paying for two additional, non-adjacent hyphens. One more
+            // pixel leaves only one very loose line to improve.
+            require(starts(prose, 320, hyphens, light, cached, 0, true)
+                                    == QVector<int>({ 0, 19, 38, 54, 77, 96, 111 })
+                            && starts(prose, 320, hyphens, light, cached)
+                                    == QVector<int>({ 0, 17, 34, 50, 70, 92, 111 })
+                            && starts(prose, 321, hyphens, light, cached)
+                                    == starts(prose, 321, hyphens, light, cached, 0, true),
+                    "Extra hyphens did not respect the reduction in very loose lines");
             const auto quote = starts(narrow, 312, LTEXT_ALIGN_WIDTH, light, cached);
             require(quote.size() == 4 && quote[1] == 12 && quote[2] == 23,
                     "Justification stretched two short words to avoid a single-word line");
@@ -165,8 +202,9 @@ static void checkJustifiedParagraph()
                             starts(prose, width, LTEXT_ALIGN_WIDTH, light, cached, indent);
                     const auto left = starts(prose, width, LTEXT_ALIGN_LEFT, false, false, indent);
                     const auto full = starts(prose, width, LTEXT_ALIGN_WIDTH, false, false, indent);
-                    require(lines.size() == left.size() && lines == full,
-                            "Paragraph plan changed line count or source offsets");
+                    require(lines.size() <= left.size() && lines.size() + 1 >= left.size()
+                                    && lines == full,
+                            "Paragraph plan exceeded the line limit or changed source offsets");
                 }
             }
         }

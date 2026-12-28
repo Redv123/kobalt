@@ -4,7 +4,9 @@
 namespace {
 struct ParagraphPlan {
     static constexpr int maxLines = 64;
+    static constexpr int maxWords = 256;
     int ends[maxLines];
+    short tightenFrom[maxLines] = {};
 };
 
 // The word index counts consumed spaces. A dictionary break ends partway
@@ -16,9 +18,220 @@ struct LineEnd {
     bool split() const { return mark >= 0; }
 };
 
+struct Spread {
+    double sum = 0, squares = 0, peak = 0;
+    int count = 0, widest = 0;
+    int loose = 0, veryLoose = 0, hyphens = 0, adjacent = 0, singles = 0;
+    void add(int extra, int gaps, int natural) {
+        // A lone word leaves a ragged edge, with no adjustable gap.
+        if (natural <= 0 || !gaps) {
+            ++singles;
+            return;
+        }
+        const double ratio = double(extra) / natural;
+        loose += extra > natural;
+        veryLoose += extra > 2 * natural;
+        sum += ratio;
+        squares += ratio * ratio;
+        peak = std::max(peak, ratio);
+        widest = std::max(widest, (extra + gaps - 1) / gaps);
+        ++count;
+    }
+    double variance() const {
+        return count ? (squares - sum * sum / count) / count : 0;
+    }
+};
+
+// Try a small amount of compression only when the ordinary plan left a
+// loose line. Merge the dictionary points with the measured word ends once.
+// A candidate can use at most one pixel from each space at least 4 px wide.
+template<typename Boundary>
+static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, int first, int rest,
+                             const int *ends, const int *spaces, int words, Boundary boundary,
+                             int choices, bool changed)
+{
+    constexpr int budget = 3;
+    const int *advance = fmt->m_advance;
+    LineEnd points[ParagraphPlan::maxWords + ParagraphPlan::maxLines + 1];
+    points[0] = {0, 0, -1};
+    int last = 0, word = 0;
+    int capacity[ParagraphPlan::maxWords + 1];
+    capacity[0] = 0;
+    auto appendWords = [&](int through) {
+        while (word < through) {
+            ++word;
+            points[++last] = {word, ends[word], -1};
+            if (word < words)
+                capacity[word] = capacity[word - 1] + (spaces[word] - spaces[word - 1] >= 4);
+        }
+    };
+    for (int line = 1; line < lines; ++line) {
+        for (int k = 0; k < choices; ++k) {
+            const auto stop = boundary(line, k);
+            if (stop.offset < 0)
+                break;
+            if (stop.split()) {
+                appendWords(stop.word);
+                points[++last] = stop;
+                break;
+            }
+        }
+    }
+    appendWords(words);
+    using Route = int[ParagraphPlan::maxLines + 1];
+    Route current;
+    current[0] = 0;
+    int pos = 0;
+    for (int line = 1; line < lines; ++line) {
+        const int offset = boundary(line, changed ? plan.ends[line - 1] : 0).offset;
+        while (pos < last && points[pos].offset < offset)
+            ++pos;
+        if (pos == last || points[pos].offset != offset)
+            return false;
+        current[line] = pos;
+    }
+    current[lines] = last;
+
+    auto unused = [&](int a, int b) {
+        const auto start = points[a], stop = points[b];
+        const int right = a ? advance[start.offset - 1] + rest : first;
+        const int occupied = b == last ? advance[fmt->m_length - 1]
+                : stop.split() ? advance[stop.offset - 1] + stop.mark : advance[stop.offset - 2];
+        return right - occupied;
+    };
+    auto gapsBefore = [&](int b) { return points[b].word - !points[b].split(); };
+    auto cost = [&](int extra, int gaps, bool final) {
+        if (final && extra >= 0)
+            return 0.;
+        const double stretch = gaps ? double(extra < 0 ? -2 * extra : extra) / gaps : 2000.;
+        return stretch * stretch * stretch;
+    };
+    struct Score : Spread {
+        double cost = 0;
+        bool shortTail = false, tinyTail = false;
+    };
+    auto measure = [&](const Route &route, int count) {
+        Score score;
+        for (int line = 1; line <= count; ++line) {
+            const int a = route[line - 1], b = route[line];
+            const int start = points[a].word, end = gapsBefore(b);
+            const int extra = unused(a, b);
+            score.cost += cost(extra, end - start, b == last);
+            if (b == last) {
+                score.shortTail = start == end;
+                score.tinyTail = extra > rest * 0.88;
+            } else {
+                score.add(extra, end - start, spaces[end] - spaces[start]);
+                score.hyphens += points[b].split();
+                score.adjacent += points[a].split() && points[b].split();
+            }
+        }
+        return score;
+    };
+    Score best = measure(current, lines);
+    if (!best.loose)
+        return false;
+
+    // Keep one cheapest prefix per end. Six nearby boundaries and the
+    // paragraph end suffice for either the current height or one line less.
+    struct Prefix {
+        double cost;
+        int end;
+    };
+    constexpr int slots = 7;
+    Prefix rows[2][slots];
+    rows[0][0] = {0, 0};
+    struct Step {
+        short end, parent;
+    };
+    Step path[ParagraphPlan::maxLines + 1][slots];
+    int finalSlot[2] = {-1, -1};
+    Route winner;
+    int winningLines = 0, reachable = 1;
+    for (int line = 1; line <= lines; ++line) {
+        const auto *prev = rows[(line - 1) & 1];
+        auto *next = rows[line & 1];
+        int count = 0;
+        auto visit = [&](int b) {
+            const int end = gapsBefore(b);
+            double least = 0;
+            int parent = -1;
+            for (int i = 0; i < reachable; ++i) {
+                const int a = prev[i].end, start = points[a].word;
+                if (a >= b || (points[b].split() && start == end))
+                    continue;
+                const int extra = unused(a, b);
+                if (extra < -budget || extra < capacity[start] - capacity[end])
+                    continue;
+                const double total = prev[i].cost + cost(extra, end - start, b == last);
+                if (parent < 0 || total < least) {
+                    least = total;
+                    parent = i;
+                }
+            }
+            if (parent >= 0) {
+                path[line][count] = {short(b), short(parent)};
+                next[count++] = {least, b};
+            }
+        };
+        if (line < lines) {
+            for (int b = std::max(1, current[line] - 2);
+                 b <= std::min(last - 1, current[line] + 3); ++b)
+                visit(b);
+        }
+        if (line >= lines - 1)
+            visit(last);
+        if (line >= lines - 1 && count && next[count - 1].end == last)
+            finalSlot[lines - line] = count - 1;
+        reachable = count;
+    }
+    for (int n = lines; n >= lines - 1; --n) {
+        Route candidate;
+        int parent = finalSlot[lines - n];
+        if (parent < 0)
+            continue;
+        for (int i = n; i > 0; --i) {
+            const auto step = path[i][parent];
+            candidate[i] = step.end;
+            parent = step.parent;
+        }
+        candidate[0] = 0;
+        const auto score = measure(candidate, n);
+        const int saved = std::max(best.loose - score.loose, best.veryLoose - score.veryLoose);
+        if (!saved || score.loose > best.loose || score.veryLoose > best.veryLoose
+            || score.cost >= best.cost - 1e-8 || score.peak > best.peak || score.widest > best.widest
+            || score.variance() >= best.variance() - 1e-10 || score.singles > best.singles
+            || score.adjacent > best.adjacent || score.hyphens > best.hyphens + saved
+            || score.shortTail > best.shortTail || score.tinyTail > best.tinyTail)
+            continue;
+        best = score;
+        winningLines = n;
+        std::copy_n(candidate, n + 1, winner);
+    }
+    if (!winningLines)
+        return false;
+    for (int i = 0; i < winningLines; ++i) {
+        const int a = winner[i], b = winner[i + 1];
+        const auto stop = points[b];
+        plan.ends[i] = stop.offset;
+        if (stop.split())
+            fmt->m_flags[stop.offset - 1] |= LCHAR_ALLOW_HYPH_WRAP_AFTER;
+        // Match the formatter's distribution of a small deficit across
+        // equal capacities. Only the last eligible gaps lose a pixel.
+        int need = -unused(a, b);
+        for (int j = gapsBefore(b); need > 0 && j > points[a].word; --j) {
+            if (capacity[j] != capacity[j - 1]) {
+                plan.tightenFrom[i] = ends[j];
+                --need;
+            }
+        }
+    }
+    return true;
+}
+
 template<bool hyphenate, typename Boundary>
 static bool chooseParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, int first, int rest,
-                            const int *spaces, Boundary boundary)
+                            const int *ends, const int *spaces, int words, Boundary boundary)
 {
     const int *advance = fmt->m_advance;
     auto limit = [&](LineEnd a) { return a.offset ? advance[a.offset - 1] + rest : first; };
@@ -92,29 +305,6 @@ static bool chooseParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, in
     // especially when the greedy layout left a word on a line by itself.
     // Check only changed paragraphs. Use the measured width of spaces so
     // mixed fonts are compared relative to their own natural spacing.
-    struct Spread {
-        double sum = 0, squares = 0, peak = 0;
-        int count = 0, widest = 0;
-        int loose = 0, veryLoose = 0, hyphens = 0, adjacent = 0, singles = 0;
-        void add(int extra, int gaps, int natural) {
-            // A lone word leaves a ragged edge, with no adjustable gap.
-            if (natural <= 0 || !gaps) {
-                ++singles;
-                return;
-            }
-            const double ratio = double(extra) / natural;
-            loose += extra > natural;
-            veryLoose += extra > 2 * natural;
-            sum += ratio;
-            squares += ratio * ratio;
-            peak = std::max(peak, ratio);
-            widest = std::max(widest, (extra + gaps - 1) / gaps);
-            ++count;
-        }
-        double variance() const {
-            return count ? (squares - sum * sum / count) / count : 0;
-        }
-    };
     int choice = 0;
     bool changed = false;
     for (int line = 0; line + 1 < lines; ++line) {
@@ -122,6 +312,7 @@ static bool chooseParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, in
         changed |= choice != 0;
         plan.ends[line] = choice;
     }
+    bool loose = rows[0][0].loose != 0;
     if (changed) {
         auto measure = [&](bool proposed) {
             Spread spread;
@@ -149,7 +340,12 @@ static bool chooseParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, in
                              || after.loose > before.loose || after.veryLoose > before.veryLoose
                              || after.hyphens > before.hyphens + saved))
             changed = false;
+        loose = (changed ? after : before).loose != 0;
     }
+    if (loose
+        && tightenParagraph(fmt, plan, lines, first, rest, ends, spaces, words, boundary,
+                            choices, changed))
+        return true;
     for (int line = 0; line + 1 < lines; ++line) {
         const auto stop = boundary(line + 1, changed ? plan.ends[line] : 0);
         plan.ends[line] = stop.offset;
@@ -253,7 +449,7 @@ static bool planHyphenated(LVFormatter *fmt, ParagraphPlan &plan, int first, int
         const int j = row.whole - index;
         return {j, index < 3 && (j > 0 || (!line && !index)) ? ends[j] : -1, -1};
     };
-    return chooseParagraph<true>(fmt, plan, lines, first, rest, spaces, boundary);
+    return chooseParagraph<true>(fmt, plan, lines, first, rest, ends, spaces, words, boundary);
 }
 
 static bool planParagraph(LVFormatter *fmt, src_text_fragment_t *para, int fragments,
@@ -283,7 +479,7 @@ static bool planParagraph(LVFormatter *fmt, src_text_fragment_t *para, int fragm
 
     // Only isolated, breakable spaces. An end includes its space for source
     // positions, but the space never contributes to the visible line width.
-    constexpr int maxWords = 256;
+    constexpr int maxWords = ParagraphPlan::maxWords;
     int ends[maxWords + 1];
     int spaces[maxWords + 1];
     ends[0] = 0;
@@ -356,6 +552,6 @@ static bool planParagraph(LVFormatter *fmt, src_text_fragment_t *para, int fragm
         const int j = greedy[line] - index;
         return {j, j > 0 || (!line && !index) ? ends[j] : -1, -1};
     };
-    return chooseParagraph<false>(fmt, plan, lines, first, rest, spaces, boundary);
+    return chooseParagraph<false>(fmt, plan, lines, first, rest, ends, spaces, words, boundary);
 }
 } // namespace

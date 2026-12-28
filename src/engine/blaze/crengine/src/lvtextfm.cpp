@@ -4001,7 +4001,7 @@ void alignLineHorizontal( LVFormatter* fmt, formatted_line_t * frmline, int alig
 // surrounding horizontal logic stays close to upstream.
 // -----------------------------------------------------------------------------
     /// split line into words, add space for width alignment
-void addLineHorizontal( LVFormatter* fmt, int start, int end, int x, src_text_fragment_t * para, bool first, bool last, bool preFormattedOnly, bool isLastPara, bool hasInlineBoxes, bool plannedSingleSource = false )
+void addLineHorizontal( LVFormatter* fmt, int start, int end, int x, src_text_fragment_t * para, bool first, bool last, bool preFormattedOnly, bool isLastPara, bool hasInlineBoxes, bool plannedSingleSource = false, int tightenFrom = 0 )
     {
         // No need to do some x-alignment work if light formatting, when we
         // are only interested in computing block height and positioning
@@ -5138,6 +5138,12 @@ void addLineHorizontal( LVFormatter* fmt, int start, int end, int x, src_text_fr
                         // would be too late, as reordering has been done).
                         if ( !(fmt->m_flags[i-1] & LCHAR_LOCKED_SPACING) ) {
                             word->flags |= LTEXT_WORD_CAN_ADD_SPACE_AFTER;
+                            // Blaze: a selected paragraph break can borrow one pixel from
+                            // each of the last few eligible spaces. Keep ordinary spacing
+                            // limits intact for alignment and for all unplanned lines.
+                            if (tightenFrom && i >= tightenFrom && !lastWord &&
+                                    fmt->m_advance[i-1] - fmt->m_advance[i-2] >= 4)
+                                word->min_width = --word->width;
                             int dw = getMaxCondensedSpaceTruncation(fmt,i-1);
                             if (dw>0) {
                                 word->min_width = word->width - dw;
@@ -5968,9 +5974,10 @@ void processParagraphHorizontal( LVFormatter* fmt, int start, int end, bool isLa
             }
 #if USE_LIBUNIBREAK == 1
             if ( planned ) {
-                const int next = plan.ends[plannedLine++];
+                const int next = plan.ends[plannedLine];
                 addLineHorizontal(fmt, pos, next, x, para, pos == 0, next == fmt->m_length,
-                                  preFormattedOnly, isLastPara, false, end == start + 1);
+                                  preFormattedOnly, isLastPara, false, end == start + 1,
+                                  plan.tightenFrom[plannedLine++]);
                 pos = next;
                 continue;
             }

@@ -64,7 +64,8 @@ set(layout_policy "849b421de582bf6b89f84263eab8e27dabd97cc0a8cfc807504f170a6ac35
 # and MathML operators without italic correction. The parsed book remains valid.
 # Version 51: repaginate boxes without text, such as a plate, below a forced page break.
 # Version 52: repaginate justified prose with paragraph-wide line breaks.
-set(rendering_version 52)
+# Version 53: rebuild page starts when a tighter justified line removes a final line.
+set(rendering_version 53)
 file(GLOB cache_patterns CONFIGURE_DEPENDS
     "${KOBALT_ROOT}/assets/hyph/*.pattern" "${KOBALT_ROOT}/assets/hyph/*.khg")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${cache_patterns})
