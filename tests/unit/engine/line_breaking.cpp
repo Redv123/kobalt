@@ -112,8 +112,21 @@ static void checkJustifiedParagraph()
     const auto planned = starts(prose, 560, LTEXT_ALIGN_WIDTH, false, false);
     require(greedy == QVector<int>({ 0, 31, 66, 96 }) && planned == QVector<int>({ 0, 27, 59, 96 }),
             "Justification did not balance the first three lines");
+    // In a narrow quotation, moving "former" down leaves nearly a whole
+    // line of white space between "to" and "a".
+    const lString32 narrow(U"to a former mysterious disappearance of Mademoiselle");
+    // Both alternatives add at most 11 pixels to a gap. Moving "dead"
+    // down lowers the cubic cost but makes adjacent lines less even.
+    const lString32 dialogue(U"“There you are right,” I said. “I know no more than the dead where "
+                             U"even to look for them.” Then we drifted into other matters.");
     for (bool light : { false, true }) {
         for (bool cached : { false, true }) {
+            const auto quote = starts(narrow, 312, LTEXT_ALIGN_WIDTH, light, cached);
+            require(quote.size() == 4 && quote[1] == 12 && quote[2] == 23,
+                    "Justification stretched two short words to avoid a single-word line");
+            require(starts(dialogue, 976, LTEXT_ALIGN_WIDTH, light, cached, 32)
+                            == QVector<int>({ 0, 61, 118 }),
+                    "Justification made the spacing less even at a normal reading size");
             require(starts(prose, 560, LTEXT_ALIGN_WIDTH, light, cached) == planned,
                     "Paragraph plan changed with break table or light formatting");
             auto indented =
@@ -250,6 +263,15 @@ static void checkJustificationSwitch()
     require(!balanced.isNull() && !greedy.isNull() && balanced != greedy
                     && apply(false) == balanced,
             "Switching justification did not replace and restore the page");
+    // The publisher disables hyphens. Forcing them on must still let the
+    // language dictionary split words in either justification mode.
+    require(model.setHyphenation("on"), "Could not enable automatic hyphenation");
+    const auto hyphenated = model.image(0);
+    require(!hyphenated.isNull() && hyphenated != greedy && hyphenated != balanced
+                    && apply(true) == hyphenated && apply(false) == hyphenated,
+            "Justification interfered with automatic hyphenation");
+    require(model.setHyphenation("auto") && model.image(0) == balanced,
+            "Returning to publisher hyphenation did not restore balanced breaks");
     // On left-aligned text, even a stylesheet conditional on the engine's
     // capabilities should see the same renderer in both modes.
     require(model.applyAppearance(kobalt::appearance::Patch({ { "text_alignment", "left" } })),

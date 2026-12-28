@@ -161,11 +161,54 @@ static bool planParagraph(LVFormatter *fmt, src_text_fragment_t *para, int fragm
         }
         reachable = count;
     }
+    // A lower cubic cost can still make an individual gap much worse,
+    // especially when the greedy layout left a word on a line by itself.
+    // Check only changed paragraphs. Use the measured width of spaces so
+    // mixed fonts are compared relative to their own natural spacing.
+    struct Spread {
+        double sum = 0, squares = 0, peak = 0;
+        int count = 0, widest = 0;
+        void add(int extra, int gaps, int natural) {
+            // A lone word leaves a ragged edge, with no adjustable gap.
+            if (natural <= 0 || !gaps)
+                return;
+            const double ratio = double(extra) / natural;
+            sum += ratio;
+            squares += ratio * ratio;
+            peak = std::max(peak, ratio);
+            widest = std::max(widest, (extra + gaps - 1) / gaps);
+            ++count;
+        }
+        double variance() const {
+            return count ? (squares - sum * sum / count) / count : 0;
+        }
+    };
+    // Keep word indices until we have chosen which layout to emit.
     int choice = 0;
+    bool changed = false;
     for (int line = 0; line < lines; ++line) {
         choice = path[line][choice];
-        plan.ends[line] = ends[greedy[line + 1] - choice];
+        changed |= choice != 0;
+        plan.ends[line] = greedy[line + 1] - choice;
     }
+    if (changed) {
+        auto measure = [&](const int *breaks) {
+            Spread spread;
+            for (int line = 0, i = 0; line + 1 < lines; ++line) {
+                const int j = breaks[line];
+                spread.add(limit(i) - visible(j), j - i - 1, spaces[j - 1] - spaces[i]);
+                i = j;
+            }
+            return spread;
+        };
+        const auto before = measure(greedy + 1);
+        const auto after = measure(plan.ends);
+        if (after.widest > before.widest || after.peak > before.peak
+            || after.variance() >= before.variance())
+            changed = false;
+    }
+    for (int line = 0; line < lines; ++line)
+        plan.ends[line] = ends[changed ? plan.ends[line] : greedy[line + 1]];
     return true;
 }
 } // namespace

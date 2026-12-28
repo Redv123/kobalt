@@ -606,6 +606,8 @@ After measurement, Blaze considers the fullest legal line and up to two earlier 
 
 The two counts estimate how often the average gap would exceed twice or three times the natural space width, using the measured advances before alignment. Tracking, hanging punctuation and varying space widths can change the gaps on the rendered page.
 
+On a narrow line, avoiding a lone word could stretch two short words across the whole measure. For example, moving “former” down from “to a former” left a large gap between “to” and “a”. A lower cubic cost can also make spacing less even on ordinary lines. When the search proposes different breaks, Blaze checks them against ordinary wrapping before emitting any lines. The largest estimated addition per gap must not increase, in pixels or relative to the natural spacing. The variance of the relative stretch across lines must decrease. This check skips the last line and lines without adjustable spaces.
+
 To avoid scoring short paragraphs, Blaze skips text whose natural advance fits within the combined measure of the first two lines. This can skip three short lines when long words prevent a close fit.
 
 The search uses fixed storage for up to 2048 characters, 256 words and 64 lines. It requires ordinary breakable spaces, a fixed measure apart from indentation, and no hyphenation or space shrinking. Unsupported paragraphs take the ordinary path before the first line is emitted.
