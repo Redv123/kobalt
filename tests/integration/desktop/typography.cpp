@@ -4,6 +4,7 @@
 #include "app/reader/settings/settings_panel.h"
 #include "app/reader/settings/sleep_editor.h"
 #include "ui/controls/buttons/caption_button.h"
+#include "ui/controls/options/described_option.h"
 #include "ui/dialogs/modal_overlay.h"
 #include "suite.h"
 
@@ -206,12 +207,16 @@ void DesktopTests::advancedText()
         QVERIFY2(!fixture.visible(name), name);
     auto *continuation = qobject_cast<QLabel *>(fixture.widget("settingsOptionsContinuationHint"));
     QVERIFY(continuation);
-    QTRY_VERIFY(continuation->isVisible());
+    // The hint only appears if the last complete row leaves enough room.
+    const bool hintOnFirstPage = continuation->isVisible();
     QVERIFY(continuation->font().italic());
     QVERIFY(fixture.press("settingsOptionsNext"));
     QTRY_VERIFY(!continuation->isVisible());
     QVERIFY(fixture.press("settingsOptionsPrevious"));
-    QTRY_VERIFY(continuation->isVisible());
+    QTRY_COMPARE(continuation->isVisible(), hintOnFirstPage);
+    QVERIFY(fixture.widget("settingsJustification")
+                    ->visibleRegion()
+                    .contains(fixture.widget("settingsJustification")->rect()));
     const auto reveal = [&fixture](const char *name) {
         for (int page = 0; page < 8; ++page) {
             auto *row = fixture.widget(name);
@@ -299,6 +304,46 @@ void DesktopTests::advancedText()
     QTRY_VERIFY(!fixture.visible("settingsWordSpacingPopup"));
     QCOMPARE(wordSpacing->caption(), strings::percentage(87));
     QVERIFY(!storage::readJson(fixture.paths.preferences()).contains("word_spacing"));
+    QVERIFY(reveal("settingsJustification"));
+    auto *justification =
+            dynamic_cast<ui::CaptionButton *>(fixture.widget("settingsJustification"));
+    QVERIFY(justification);
+    QCOMPARE(justification->caption(), strings::get("settings.justification_classic").toUpper());
+    QVERIFY(fixture.press("settingsJustification"));
+    QTRY_VERIFY(fixture.visible("settingsJustification_smart"));
+    QTRY_VERIFY_WITH_TIMEOUT(
+            fixture.widget("settingsStylingPreview")->property("sample_ready").toBool(), 10000);
+    auto *classic =
+            dynamic_cast<ui::DescribedOption *>(fixture.widget("settingsJustification_classic"));
+    auto *smart =
+            dynamic_cast<ui::DescribedOption *>(fixture.widget("settingsJustification_smart"));
+    QVERIFY(classic && smart && classic->isChecked() && !smart->isChecked());
+    for (auto *option : { classic, smart }) {
+        QVERIFY(option->presentation().indicator == ui::DescribedOption::Indicator::Radio);
+        QVERIFY(!option->descriptionText().isEmpty());
+        QVERIFY(option->visibleRegion().contains(option->rect()));
+    }
+    const auto captureMode = [&fixture](const QString &mode) {
+        const auto output = qEnvironmentVariable("KOBALT_TEST_CAPTURE_DIR");
+        if (!output.isEmpty()) {
+            QVERIFY(QDir().mkpath(output));
+            QVERIFY(fixture.window.readerWindow()->grab().save(
+                    output + "/justification-" + mode + "-" + QTest::currentDataTag() + ".png"));
+        }
+    };
+    captureMode("classic");
+    const auto classicPreview = preview();
+    QVERIFY(fixture.press("settingsJustification_smart"));
+    QVERIFY(smart->isChecked() && !classic->isChecked());
+    QVERIFY(fixture.visible("settingsJustificationPopup"));
+    QTRY_VERIFY(preview() != classicPreview);
+    captureMode("smart");
+    QVERIFY(fixture.press("settingsJustification_classic"));
+    QTRY_COMPARE(preview(), classicPreview);
+    QVERIFY(fixture.press("settingsJustification_smart"));
+    QVERIFY(fixture.press("settingsJustificationClose"));
+    QTRY_VERIFY(!fixture.visible("settingsJustificationPopup"));
+    QCOMPARE(justification->caption(), strings::get("settings.justification_smart").toUpper());
     QVERIFY(reveal("settingsJustificationTracking"));
     auto *tracking =
             dynamic_cast<ui::CaptionButton *>(fixture.widget("settingsJustificationTracking"));
@@ -386,8 +431,8 @@ void DesktopTests::advancedText()
     QCOMPARE(saved.value("widows_orphans"), preferences.value("widows_orphans"));
     // The preview changes while the book keeps its applied typography until Settings closes.
     const auto duringStyling = fixture.state();
-    for (const auto *key :
-         { "word_spacing", "justification_tracking", "hanging_punctuation", "widows_orphans" })
+    for (const auto *key : { "word_spacing", "smart_justification", "justification_tracking",
+                             "hanging_punctuation", "widows_orphans" })
         QCOMPARE(duringStyling.value(key), beforeStyling.value(key));
     // Fallback fonts are font defaults, in the Defaults tab with Default font.
     QVERIFY(fixture.press("settingsDefaults"));
@@ -413,11 +458,13 @@ void DesktopTests::advancedText()
     QCOMPARE(storage::readJson(fixture.paths.preferences()).value("justification_tracking").toInt(),
              15);
     QVERIFY(storage::readJson(fixture.paths.preferences()).value("hanging_punctuation").toBool());
+    QVERIFY(storage::readJson(fixture.paths.preferences()).value("smart_justification").toBool());
     QCOMPARE(storage::readJson(fixture.paths.preferences()).value("widows_orphans").toString(),
              "avoid");
     QTRY_COMPARE(fixture.state().value("word_spacing").toInt(), 87);
     QTRY_COMPARE(fixture.state().value("justification_tracking").toInt(), 15);
     QTRY_VERIFY(fixture.state().value("hanging_punctuation").toBool());
+    QTRY_VERIFY(fixture.state().value("smart_justification").toBool());
     QTRY_COMPARE(fixture.state().value("widows_orphans").toString(), "avoid");
     if (!fixture.visible("readingMenuReturn"))
         QVERIFY(fixture.press("readingPage"));
@@ -431,6 +478,7 @@ void DesktopTests::advancedText()
     QTRY_COMPARE(fixture.state().value("word_spacing").toInt(), 87);
     QTRY_COMPARE(fixture.state().value("justification_tracking").toInt(), 15);
     QTRY_VERIFY(fixture.state().value("hanging_punctuation").toBool());
+    QTRY_VERIFY(fixture.state().value("smart_justification").toBool());
     QTRY_COMPARE(fixture.state().value("widows_orphans").toString(), "avoid");
 
     QVERIFY(fixture.press("readingPage"));
@@ -587,17 +635,12 @@ void DesktopTests::fineTypography()
         QVERIFY(fixture.press("settingsSystem"));
         QVERIFY(revealNitpick(fixture, "settingsFineTypography"));
         QVERIFY(fixture.press("settingsFineTypography"));
-        QVERIFY(fixture.press("settingsLegacyJustification"));
         QVERIFY(revealNitpick(fixture, "settingsKeepFootnotesTogether"));
         QVERIFY(fixture.press("settingsKeepFootnotesTogether"));
         QCOMPARE(qobject_cast<QCheckBox *>(fixture.widget("settingsFineTypography"))->isChecked(),
                  on);
         QVERIFY(fixture.press("settingsClose"));
         QTRY_VERIFY(!fixture.visible("settingsPanel"));
-        QTRY_COMPARE(storage::readJson(fixture.paths.preferences())
-                             .value("legacy_justification")
-                             .toBool(),
-                     on);
         QTRY_COMPARE(storage::readJson(fixture.paths.preferences())
                              .value("keep_footnotes_together")
                              .toBool(),
@@ -727,8 +770,9 @@ void DesktopTests::fullWidthPanels()
     checkBounds(fixture.widget("settingsPanel"));
     QVERIFY(fixture.press("settingsStyling"));
     for (const auto *row :
-         { "settingsParagraphSpacing", "settingsWordSpacing", "settingsJustificationTracking",
-           "settingsHangingPunctuation", "settingsWidowsOrphans", "settingsVerticalSpacing" }) {
+         { "settingsParagraphSpacing", "settingsWordSpacing", "settingsJustification",
+           "settingsJustificationTracking", "settingsHangingPunctuation", "settingsWidowsOrphans",
+           "settingsVerticalSpacing" }) {
         QVERIFY(revealSettingsOption(fixture, row));
         QVERIFY(fixture.press(row));
         const QString prefix =

@@ -293,6 +293,6 @@ extern int gRootFontSize;
 #define BLOCK_RENDERING_D(d, f) ((bool)( d->getRenderBlockRenderingFlags() & BLOCK_RENDERING_##f ))
 #define BLOCK_RENDERING_N(n, f) ((bool)( n->getDocument()->getRenderBlockRenderingFlags() & BLOCK_RENDERING_##f ))
 
-#define DEF_RENDER_BLOCK_RENDERING_FLAGS BLOCK_RENDERING_FULL_FEATURED
+#define DEF_RENDER_BLOCK_RENDERING_FLAGS (BLOCK_RENDERING_FULL_FEATURED & ~BLOCK_RENDERING_BALANCE_JUSTIFIED_PROSE)
 
 #endif

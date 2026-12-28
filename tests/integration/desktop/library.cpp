@@ -1490,6 +1490,16 @@ void DesktopTests::librarySettings()
     QVERIFY(view->findChild<QAbstractButton *>("settingsTheming")->isVisible());
     click("settingsControls");
     click("settingsStyling");
+    click("settingsJustification");
+    auto *sample = view->findChild<QWidget *>("settingsStylingPreview");
+    QVERIFY(sample && sample->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(sample->property("sample_ready").toBool(), 10000);
+    const auto classic = sample->grab().toImage();
+    click("settingsJustification_smart");
+    QTRY_VERIFY(sample->grab().toImage() != classic);
+    click("settingsJustification_classic");
+    QTRY_COMPARE(sample->grab().toImage(), classic);
+    click("settingsJustificationClose");
     click("settingsDisplay");
     click("settingsColumnsSettings");
     QVERIFY(start->dismissModal());

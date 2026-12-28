@@ -1,6 +1,7 @@
 #include "reader_inputs.h"
 #include "support/qt_compat.h"
 #include "engine/blaze/adapter/engine_document.h"
+#include "engine/blaze/extensions/paragraph_search.h"
 #include <lvfntman.h>
 #include <lvtextfm.h>
 #include <lvtinydom.h>
@@ -77,6 +78,70 @@ static void checkParagraphCopy(int alignment)
                 }
             }
         }
+    }
+}
+
+// One measured character per word and one per space, independent of fonts.
+// Return the word counts at the internal breaks of a 100 px paragraph.
+static QVector<int> wordBreaks(const QVector<int> &widths)
+{
+    using namespace blaze_paragraph;
+    QVector<int> advance, spaces{ 0 }, greedy{ 0 };
+    int total = 0, used = 0;
+    for (int i = 0; i < widths.size(); ++i) {
+        if (i) {
+            advance.append(total += 5);
+            spaces.append(spaces.last() + 5);
+            used += 5;
+        }
+        if (used + widths[i] > 100) {
+            greedy.append(i);
+            used = 0;
+        }
+        used += widths[i];
+        advance.append(total += widths[i]);
+    }
+    const auto boundary = [&](int row, int slot) {
+        const int word = greedy[row] - slot;
+        return LineEnd{ word, word > 0 || (!row && !slot) ? 2 * word : -1, -1 };
+    };
+    int selected[maxLines]{};
+    BalanceResult result;
+    require(greedy.size() <= maxLines
+                    && balance<3>(advance.constData(), advance.size(), 100, 100, spaces.constData(),
+                                  5., boundary, greedy.size(), selected, result),
+            "No route for measured paragraph");
+    QVector<int> breaks;
+    for (int i = 1; i < greedy.size(); ++i)
+        breaks.append(greedy[i] - selected[i - 1]);
+    return breaks;
+}
+
+static void checkParagraphSearch()
+{
+    using namespace blaze_paragraph;
+    // The cheapest route (3, 6, 10) increases variance. The runner-up
+    // reduces the worst addition per space from 25 to 22.5 pixels.
+    require(wordBreaks({ 10, 10, 25, 20, 35, 35, 45, 5, 25, 5, 35 }) == QVector<int>({ 3, 6, 9 }),
+            "Rejected winner hid a valid runner-up");
+    require(wordBreaks({ 20, 35, 40, 15, 5, 50, 50, 5, 5, 10 }) == QVector<int>({ 2, 5, 6 }),
+            "Avoiding a lone word introduced another very loose line");
+    require(lineCost(6, 4, 8) > lineCost(6, 12, 8) && lineCost(6, 4, 8) == lineCost(12, 8, 8),
+            "Stretch did not scale with the measured spaces");
+    require(lineCost(1, 0, 5) < lineCost(20, 0, 5), "Single-word cost ignored unused width");
+    // Equal costs must resolve the same way in either traversal order.
+    for (bool reverse : { false, true }) {
+        const Candidates origin{ 1, {}, {}, {} };
+        Candidates group{};
+        unsigned char parents[ranks]{};
+        const Spread reference{};
+        for (int i = 0; i < 6; ++i) {
+            const int slot = reverse ? 5 - i : i;
+            group.extend(origin, slot, slot ? 1 : 0, parents, slot ? 5 : 6, 5, reference);
+        }
+        require(group.size == ranks, "Missing equal-cost alternatives");
+        for (int i = 0; i < ranks; ++i)
+            require(parents[i] == (i + 1) * ranks, "Candidate order changed the retained routes");
     }
 }
 
@@ -173,9 +238,28 @@ static void checkJustifiedParagraph()
                                     == 4
                             && starts(jo, 973, LTEXT_ALIGN_WIDTH, light, cached, 32).size() == 4,
                     "Paragraph tightening exceeded its budget or missed a shorter layout");
+            // Natural advance is only 1887 px across two measures totalling
+            // 1920 px. The word at the first break still forces a third line.
+            const lString32 papa(U"“But when papa has been at the expense of educating him for it! "
+                                 U"And only suppose, if he should have no fortune left him?”");
+            require(starts(papa, 976, LTEXT_ALIGN_WIDTH, light, cached, 32, true)
+                                    == QVector<int>({ 0, 56, 116 })
+                            && starts(papa, 976, LTEXT_ALIGN_WIDTH, light, cached, 32)
+                                    == QVector<int>({ 0, 60 }),
+                    "The combined width of two lines hid a useful three-line plan");
+            const int hyphens = LTEXT_ALIGN_WIDTH | LTEXT_HYPHENATE;
+            // Two legal splits of "immediately" fit. The earlier one
+            // leaves less work for the second justified line.
+            const lString32 father(
+                    U"“Oh! my dear father,” she cried, “come back, and write "
+                    U"immediately. Consider how important every moment is, in such a case.”");
+            require(starts(father, 976, hyphens, light, cached, 32, true)
+                                    == QVector<int>({ 0, 59, 118 })
+                            && starts(father, 976, hyphens, light, cached, 32)
+                                    == QVector<int>({ 0, 57, 118 }),
+                    "An earlier dictionary split within the same word was lost");
             // The dictionary allows win-dow and trav-ellers. The second
             // split would leave two consecutive lines ending in hyphens.
-            const int hyphens = LTEXT_ALIGN_WIDTH | LTEXT_HYPHENATE;
             require(starts(prose, 576, hyphens, light, cached, 0, true)
                                     == QVector<int>({ 0, 34, 70, 104 })
                             && starts(prose, 576, hyphens, light, cached)
@@ -361,35 +445,38 @@ static void checkJustificationSwitch()
             "the last of the travellers disappear into the evening mist beyond the trees.</p>"
             "</body></html>";
     open(model, book, QSize(560, 480));
-    const auto apply = [&](bool legacy) {
+    require(model.applyAppearance(kobalt::appearance::Patch({ { "text_alignment", "justify" } })),
+            "Could not justify the default layout");
+    const auto defaultPage = model.image(0);
+    const auto apply = [&](bool smart) {
         require(model.applyAppearance(kobalt::appearance::Patch(
-                        { { "text_alignment", "justify" }, { "legacy_justification", legacy } })),
+                        { { "text_alignment", "justify" }, { "smart_justification", smart } })),
                 "Could not switch justification");
         return model.image(0);
     };
-    const auto balanced = apply(false);
-    const auto greedy = apply(true);
-    require(!balanced.isNull() && !greedy.isNull() && balanced != greedy
-                    && apply(false) == balanced,
+    const auto balanced = apply(true);
+    const auto greedy = apply(false);
+    require(!balanced.isNull() && !greedy.isNull() && defaultPage == greedy && balanced != greedy
+                    && apply(true) == balanced,
             "Switching justification did not replace and restore the page");
     // At this width automatic hyphenation changes both versions. The
     // publisher can opt in, or the reader can override a prohibition.
     const QSize size(576, 480);
     open(model, book, size);
-    const auto unbroken = apply(false);
+    const auto unbroken = apply(true);
     require(model.setHyphenation("on"), "Could not force automatic hyphenation");
     const auto hyphenated = model.image(0);
-    const auto legacyHyphenated = apply(true);
-    require(!hyphenated.isNull() && hyphenated != unbroken && hyphenated != legacyHyphenated
-                    && apply(false) == hyphenated,
+    const auto classicHyphenated = apply(false);
+    require(!hyphenated.isNull() && hyphenated != unbroken && hyphenated != classicHyphenated
+                    && apply(true) == hyphenated,
             "Switching justification did not restore the hyphenated paragraph");
     require(model.setHyphenation("auto") && model.image(0) == unbroken,
             "Publisher prohibition on hyphenation was ignored");
     open(model, QByteArray(book).replace("hyphens:none", "hyphens:auto"), size);
-    require(model.setHyphenation("auto") && apply(false) == hyphenated
-                    && apply(true) == legacyHyphenated,
+    require(model.setHyphenation("auto") && apply(true) == hyphenated
+                    && apply(false) == classicHyphenated,
             "Publisher and forced automatic hyphenation disagree");
-    require(model.setHyphenation("off") && apply(false) == unbroken,
+    require(model.setHyphenation("off") && apply(true) == unbroken,
             "Disabling hyphenation did not restore whole-word wrapping");
     // A word can opt out even when the paragraph allows automatic breaks.
     auto mixed = book;
@@ -401,7 +488,7 @@ static void checkJustificationSwitch()
         require(hits.size() == 1, "Could not locate the word spanning the break");
         return model.rangeRects(hits.first().start, hits.first().end).size();
     };
-    require(model.setHyphenation("auto") && !apply(false).isNull() && windowLines() == 1,
+    require(model.setHyphenation("auto") && !apply(true).isNull() && windowLines() == 1,
             "Automatic hyphenation split a word protected by its inline style");
     require(model.setHyphenation("on") && windowLines() == 2,
             "Forced hyphenation did not override the inline style");
@@ -411,9 +498,9 @@ static void checkJustificationSwitch()
     require(model.applyAppearance(kobalt::appearance::Patch({ { "text_alignment", "left" } })),
             "Could not switch to left alignment");
     const auto left = model.image(0);
-    require(model.applyAppearance(kobalt::appearance::Patch({ { "legacy_justification", true } }))
+    require(model.applyAppearance(kobalt::appearance::Patch({ { "smart_justification", false } }))
                     && model.image(0) == left,
-            "Legacy justification changed CSS capabilities");
+            "Classic justification changed CSS capabilities");
 }
 
 // A reflow reuses the break decisions of the earlier layout. Its lines must
@@ -542,6 +629,7 @@ int main(int argc, char **argv)
     // Keep the narrow CSS-pixel viewport used to distinguish these two
     // line-break modes. Device-density CSS sizing has its own reader check.
     const int previousPpi = kobalt::readingPpi.exchange(96);
+    checkParagraphSearch();
     checkThaiWraps();
     const auto strict = render("strict");
     const auto loose = render("loose");

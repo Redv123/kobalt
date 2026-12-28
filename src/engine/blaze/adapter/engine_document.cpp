@@ -1554,7 +1554,7 @@ void EngineDocument::configure(QSize size, const QJsonObject &settings)
         columnSpacingPercent_ = 0;
     if (columnSpacingPercent_)
         columnSpacing_ = qRound(pixels_ * columnSpacingPercent_ / 100.0);
-    legacyJustification_ = saved.value("legacy_justification").toBool();
+    smartJustification_ = saved.value("smart_justification").toBool();
     hangingPunctuation_ = saved.value("hanging_punctuation").toBool(false);
     ruledLines_ = appearance::ruledLines(saved.value("ruled_lines"));
     ruledShade_ = appearance::ruledLinesShade(saved.value("ruled_lines_shade"));
@@ -1991,8 +1991,8 @@ bool EngineDocument::updateAppearance(const appearance::Patch &patch, QSize size
             verticalSpacing != verticalSpacing_ || verticalScope != verticalSpacingScope_;
     const int wordSpacing = settings.value("word_spacing").toInt(wordSpacing_);
     const int tracking = settings.value("justification_tracking").toInt(justificationTracking_);
-    const bool legacyJustification =
-            settings.value("legacy_justification").toBool(legacyJustification_);
+    const bool smartJustification =
+            settings.value("smart_justification").toBool(smartJustification_);
     const bool hanging = settings.value("hanging_punctuation").toBool(hangingPunctuation_);
     const auto ruled = settings.contains("ruled_lines")
             ? appearance::ruledLines(settings.value("ruled_lines"))
@@ -2072,7 +2072,7 @@ bool EngineDocument::updateAppearance(const appearance::Patch &patch, QSize size
             || fallbackFaces != fallbackFaces_ || normalizePageMargins != normalizePageMargins_
             || normalizeWrapperMargins != normalizeWrapperMargins_
             || reduceChapterSpacing != reduceChapterSpacing_ || wordSpacing != wordSpacing_
-            || legacyJustification != legacyJustification_ || tracking != justificationTracking_
+            || smartJustification != smartJustification_ || tracking != justificationTracking_
             || hanging != hangingPunctuation_ || widowsOrphans != widowsOrphans_ || bionicChanged
             || axisChanged || opticalChanged || pixels != pixels_ || spacing != spacing_
             || paragraphSpacing != paragraphSpacing_ || paragraphIndent != paragraphIndent_
@@ -2181,7 +2181,7 @@ bool EngineDocument::updateAppearance(const appearance::Patch &patch, QSize size
                                 verticalSpacingScope_ == "protection");
     wordSpacing_ = wordSpacing;
     justificationTracking_ = tracking;
-    legacyJustification_ = legacyJustification;
+    smartJustification_ = smartJustification;
     hangingPunctuation_ = hanging;
     engine_->setHangingPunctuation(hangingPunctuation_);
     widowsOrphans_ = widowsOrphans;
@@ -3116,8 +3116,8 @@ int EngineDocument::blockRenderingFlags() const
     int flags = DEF_RENDER_BLOCK_RENDERING_FLAGS;
     if (!reduceChapterSpacing_)
         flags &= ~BLOCK_RENDERING_DISCARD_FORCED_BREAK_MARGINS;
-    if (legacyJustification_)
-        flags &= ~BLOCK_RENDERING_BALANCE_JUSTIFIED_PROSE;
+    if (smartJustification_)
+        flags |= BLOCK_RENDERING_BALANCE_JUSTIFIED_PROSE;
     return flags;
 }
 
@@ -3905,7 +3905,7 @@ QJsonObject EngineDocument::settingsState() const
               { "column_spacing", columnSpacing_ },
               { "word_spacing", wordSpacing_ },
               { "justification_tracking", justificationTracking_ },
-              { "legacy_justification", legacyJustification_ },
+              { "smart_justification", smartJustification_ },
               { "hanging_punctuation", hangingPunctuation_ },
               { "ruled_lines", ruledLines_ },
               { "ruled_lines_shade", ruledShade_ },

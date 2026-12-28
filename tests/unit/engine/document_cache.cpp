@@ -1010,14 +1010,14 @@ int main(int argc, char **argv)
 
         struct Wrapping
         {
-            bool legacy;
+            bool smart;
             const char *hyphenation;
         };
 
         for (auto mode :
              { Wrapping{ false, "off" }, Wrapping{ true, "off" }, Wrapping{ false, "off" },
                Wrapping{ false, "on" }, Wrapping{ true, "on" }, Wrapping{ false, "on" } }) {
-            justified["legacy_justification"] = mode.legacy;
+            justified["smart_justification"] = mode.smart;
             justified["hyphenation"] = mode.hyphenation;
             {
                 kobalt::EngineDocument changed(kobalt::test::readerFonts());

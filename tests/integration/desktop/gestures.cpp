@@ -293,7 +293,6 @@ void DesktopTests::menuGesture()
                                     "settingsNitpicksTypographyHeading",
                                     "settingsSideloadedFontsFirst",
                                     "settingsFineTypography",
-                                    "settingsLegacyJustification",
                                     "settingsKeepFootnotesTogether" };
     QCOMPARE(rowNames, expectedRows);
     auto *ignoreInactive =

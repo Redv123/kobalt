@@ -655,14 +655,14 @@ int main()
     require(!appearance::same({ { "paragraph_indent", 0 } }, { { "paragraph_indent", 100 } }),
             "Paragraph indentation reused a stale layout");
     const auto openingDefault = appearance::bookDefaults({});
-    const auto legacy = appearance::bookDefaults({ { "legacy_justification", true } });
+    const auto smart = appearance::bookDefaults({ { "smart_justification", true } });
     QJsonObject justifiedBook;
-    appearance::applyBookDefaults(justifiedBook, legacy);
-    require(justifiedBook.value("legacy_justification") == QJsonValue(true)
-                    && !appearance::same(openingDefault, legacy),
-            "Legacy justification reused a balanced layout");
+    appearance::applyBookDefaults(justifiedBook, smart);
+    require(justifiedBook.value("smart_justification") == QJsonValue(true)
+                    && !appearance::same(openingDefault, smart),
+            "Smart justification reused a Classic layout");
     appearance::applyBookDefaults(justifiedBook, openingDefault);
-    require(justifiedBook.value("legacy_justification") == QJsonValue(false),
+    require(justifiedBook.value("smart_justification") == QJsonValue(false),
             "Saved book overrode the default justification");
     const auto indentEveryParagraph =
             appearance::bookDefaults({ { "paragraph_indent_skip_opening", false } });

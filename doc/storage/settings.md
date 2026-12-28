@@ -65,7 +65,7 @@ The text values of a book (`font_face`, `font_pixels`, `line_spacing`, `text_ali
 
 | Key | Values | Default | Notes |
 | --- | --- | --- | --- |
-| `legacy_justification` | Boolean | `false` | Fit justified text one line at a time. Switching repaginates books while retaining parsed text. |
+| `smart_justification` | Boolean | `false` | Balance spacing across justified paragraphs. Classic fits one line at a time by default. Switching repaginates books while retaining parsed text. |
 | `fine_typography` | Boolean | `false` | The Text panel offers quarter-point text sizes and line spacing below 100%. Changes only the controls. Saved sizes and spacing are valid with either value. |
 | `default_font_face` | font name | `Libron` | The reading font for books without their own choice. |
 | `serif_font_face`, `sans_font_face`, `monospace_font_face` | font name | empty | Fallbacks for the generic CSS families. Empty keeps the bundled default. |

@@ -12,9 +12,11 @@ Preserve the GPLv2 notice in `src/engine/blaze/README.TXT`, the license text in 
 
 ## Justified paragraphs
 
-CREngine fills one line at a time. When the next word almost fits, the formatter can leave wide gaps between the words already on the line. Blaze borrows the idea of comparing sequences of breaks across a paragraph from TeX’s Knuth–Plass algorithm. To limit the work during pagination, Blaze searches near the breaks CREngine would choose. That can miss the best layout.
+Classic, the default, uses CREngine to fill one line at a time. When the next word almost fits, the formatter can leave wide gaps between the words already on the line. Smart borrows the idea of comparing sequences of breaks across a paragraph from TeX’s Knuth–Plass algorithm. To limit the work during pagination, Blaze searches near the breaks CREngine would choose. That can miss the best layout.
 
 ### What changed after testing
+
+The cheapest layout can fail a spacing check even when the next choice improves the paragraph. Blaze keeps four alternatives per break so it can try another. A six-pixel increase is more conspicuous in a four-pixel space than in a twelve-pixel space, so both search passes measure stretch relative to the natural width of the spaces on each line.
 
 Scoring the paragraph as a whole could hide a single line with much wider gaps. Blaze therefore checks the worst line separately. We also found that requiring the original line count could preserve a short final line even when a few pixels of tightening would let the paragraph fit on one fewer line.
 
@@ -24,11 +26,11 @@ In blind comparisons of selected English passages, one reader usually preferred 
 
 ### How Blaze chooses breaks
 
-1. The first pass reuses measured widths and keeps the original line count. It considers nearby whole words and, when automatic hyphenation is enabled, the formatter’s dictionary breaks. It cubes the extra width per gap so a few very wide gaps cost more than several small adjustments.
+1. The first pass reuses measured widths and keeps the original line count. It considers nearby whole words and, when automatic hyphenation is enabled, the formatter’s dictionary breaks. It cubes relative stretch so a few very wide gaps cost more than several small adjustments. A lone word leaves space at the margin and contributes no gaps to the spacing statistics.
 2. If a line still needs more than twice the natural space width on average, Blaze widens the search and also tries one fewer line. Each space at least four pixels wide can give up one pixel. The total allowance per line grows with the font size from three to six pixels.
 3. The second pass must reduce the number of loose or very loose lines and make spacing more consistent. It also checks the widest gaps, hyphens and final line. Blaze prefers layouts that add no abrupt spacing changes between adjacent lines. Only when none qualifies does it consider alternatives with a penalty for each extra jump.
 
-Unsupported paragraphs and books read with **Use legacy justification** keep CREngine’s line-by-line wrapping.
+Readers can choose **Classic** or **Smart** under Settings > Styling > Justification. Unsupported paragraphs keep Classic wrapping in either mode.
 
 See [paragraph scoring and search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose) and [reader controls](../reader/typography.md).
 

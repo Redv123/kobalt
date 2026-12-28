@@ -271,8 +271,6 @@ void NitpicksPage::build(QWidget *page, bool lightSupported, bool warmthSupporte
     fineTypographyStyle.wrapLabel = true;
     fineTypography->setPresentation(fineTypographyStyle);
     fineTypography->setProperty("keepWithNext", true);
-    addPreferenceCheck(page, rows, PreferenceCheck::LegacyJustification)
-            ->setProperty("keepWithNext", true);
     addPreferenceCheck(page, rows, PreferenceCheck::KeepFootnotesTogether);
     for (const auto &[button, icon] :
          { std::pair{ menuReadingTimeButton, ui::ControlIcon::Clock },

@@ -1225,6 +1225,12 @@
 "settings.section_words_letters" = "Words and Letters";
 "settings.section_page_breaks" = "Page Breaks";
 "settings.styling_preview_same" = "These sample pages look the same with every option.";
+"settings.justification" = "Justification";
+"settings.justification_summary" = "Choose how lines break in justified text.";
+"settings.justification_classic" = "Classic";
+"settings.justification_classic_description" = "Fit as many words as possible on each line. Some lines may have wide spaces between words.";
+"settings.justification_smart" = "Smart";
+"settings.justification_smart_description" = "Balance spacing across the paragraph. Spaces may tighten slightly to fit another word.";
 "settings.justification_tracking" = "Justification tracking";
 "settings.justification_tracking_off" = "Normal";
 "settings.justification_tracking_subtle" = "Subtle";
@@ -1241,8 +1247,6 @@
 "settings.publisher_page_numbers_description" = "Use the print edition's page labels when available.";
 "settings.sideloaded_fonts_first" = "Show sideloaded fonts first";
 "settings.sideloaded_fonts_first_description" = "List your own fonts before recommended fonts in every typeface picker.";
-"settings.legacy_justification" = "Use legacy justification";
-"settings.legacy_justification_description" = "Fit as many words as possible on each line instead of balancing space across the paragraph.";
 "settings.keep_footnotes_together" = "Keep footnotes together";
 "settings.keep_footnotes_together_description" = "Avoid splitting footnotes across pages whenever possible, even if this leaves more blank space.";
 "settings.fine_typography" = "More text size and line spacing options";

@@ -355,7 +355,7 @@ formatted_text_fragment_t * lvtextAllocFormatter( lUInt16 width )
     pbuffer->percent_height_base = -1;
     pbuffer->is_reusable = true;
     pbuffer->light_formatting = false;
-    pbuffer->balance_justified_prose = true;
+    pbuffer->balance_justified_prose = false;
     int defMode = MAX_IMAGE_SCALE_MUL > 1 ? (ARBITRARY_IMAGE_SCALE_ENABLED==1 ? 2 : 1) : 0;
     int defMult = MAX_IMAGE_SCALE_MUL;
     // mode: 0=disabled, 1=integer scaling factors, 2=free scaling
@@ -5728,7 +5728,7 @@ static void tryHyphenBreak(
     int lastNormalWrap, int lastMandatoryWrap,
     int lineStart, int w0,
     int maxExtent, int spaceReduceWidth,
-    int unusedPercent, int& lastHyphWrap)
+    int unusedPercent, int& lastHyphWrap, int* earlierHyphWrap = nullptr)
 {
     // If, with normal wrapping, more than 5% of the line would not be used,
     // try to find a word (from where we stopped back to lastNormalWrap) to
@@ -5828,6 +5828,9 @@ static void tryHyphenBreak(
                         fmt->m_flags[wstart+i] &= ~LCHAR_ALLOW_HYPH_WRAP_AFTER; // reset flag
                     }
                     else if ( wstart + i > pos+1 ) {
+                        // Blaze can compare the preceding legal split without another lookup.
+                        if ( earlierHyphWrap && lastHyphWrap >= 0 )
+                            *earlierHyphWrap = lastHyphWrap;
                         if ( lastHyphWrap >= 0 ) // reset flag on previous candidate
                             fmt->m_flags[lastHyphWrap] &= ~LCHAR_ALLOW_HYPH_WRAP_AFTER;
                         lastHyphWrap = wstart + i;
