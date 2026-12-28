@@ -12,13 +12,23 @@ Preserve the GPLv2 notice in `src/engine/blaze/README.TXT`, the license text in 
 
 ## Justified paragraphs
 
-Fitting as many words as possible on each line can leave wide gaps several lines later. Blaze looks ahead across a paragraph, using the widths the formatter has already measured. It limits the search around those breaks so the cost of paginating a book stays predictable. A lower score can still hide an unusually wide gap, so Blaze also checks the widest gaps and the variation between lines before accepting a new layout.
+CREngine fills one line at a time. When the next word almost fits, the formatter can leave wide gaps between the words already on the line. Blaze borrows the idea of comparing sequences of breaks across a paragraph from TeX’s Knuth–Plass algorithm. To limit the work during pagination, Blaze searches near the breaks CREngine would choose. That can miss the best layout.
 
-A word may miss fitting by only a few pixels. In blind comparisons of English prose, the reader usually preferred the version that allowed slight tightening. The comparisons deliberately used pages where the breaks differed. They tell us little about how often tightening helps across a whole book.
+### What changed after testing
 
-Blaze tries tightening only if a loose line remains. The allowance grows with the font size because a fixed number of pixels matters less in larger type. A cap on each space keeps words distinct. Allowing one fewer line can remove a short ending. Requiring the original line count would rule out that improvement.
+Scoring the paragraph as a whole could hide a single line with much wider gaps. Blaze therefore checks the worst line separately. We also found that requiring the original line count could preserve a short final line even when a few pixels of tightening would let the paragraph fit on one fewer line.
 
-An abrupt change in spacing can draw the eye. Blaze prefers layouts that avoid adding one. It can accept an extra change when the reduction in wide gaps justifies it. A blanket ban would sometimes preserve a much worse line. The final line is usually ragged, so Blaze protects very short endings without rewarding a full last line.
+Rejecting every additional jump in spacing between adjacent lines could also leave several lines too loose. In a passage from *The War of the Worlds* set in 32 px Libron across 976 px with hyphenation off, allowing one extra jump and tightening one line by two pixels reduced the number of loose lines from three to one.
+
+In blind comparisons of selected English passages, one reader usually preferred limited tightening. Two other changes lost their separate comparisons against that layout. One penalized short final lines more broadly. The other rewarded breaks after sentence punctuation. Blaze keeps the checks for very short endings and gives punctuation no extra weight.
+
+### How Blaze chooses breaks
+
+1. The first pass reuses measured widths and keeps the original line count. It considers nearby whole words and, when automatic hyphenation is enabled, the formatter’s dictionary breaks. It cubes the extra width per gap so a few very wide gaps cost more than several small adjustments.
+2. If a line still needs more than twice the natural space width on average, Blaze widens the search and also tries one fewer line. Each space at least four pixels wide can give up one pixel. The total allowance per line grows with the font size from three to six pixels.
+3. The second pass must reduce the number of loose or very loose lines and make spacing more consistent. It also checks the widest gaps, hyphens and final line. Blaze prefers layouts that add no abrupt spacing changes between adjacent lines. Only when none qualifies does it consider alternatives with a penalty for each extra jump.
+
+Unsupported paragraphs and books read with **Use legacy justification** keep CREngine’s line-by-line wrapping.
 
 See [paragraph scoring and search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose) and [reader controls](../reader/typography.md).
 
