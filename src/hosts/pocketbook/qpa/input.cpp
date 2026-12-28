@@ -4,40 +4,12 @@
 #include <QCoreApplication>
 #include <QVariant>
 #include <qpa/qwindowsysteminterface.h>
-#include <inkview.h>
+#include "keys.h"
 #include "panel_orientation.h"
 #include <dlfcn.h>
 
 namespace pocketbook {
 Input *Input::active = nullptr;
-
-static int qtKey(int key)
-{
-    switch (key) {
-    case IV_KEY_PREV:
-    case IV_KEY_PREV2:
-        return Qt::Key_PageUp;
-    case IV_KEY_NEXT:
-    case IV_KEY_NEXT2:
-        return Qt::Key_PageDown;
-    case IV_KEY_LEFT:
-        return Qt::Key_Left;
-    case IV_KEY_RIGHT:
-        return Qt::Key_Right;
-    case IV_KEY_UP:
-        return Qt::Key_Up;
-    case IV_KEY_DOWN:
-        return Qt::Key_Down;
-    case IV_KEY_OK:
-        return Qt::Key_Return;
-    case IV_KEY_MENU:
-        return Qt::Key_Menu;
-    case IV_KEY_BACK:
-        return Qt::Key_Escape;
-    default:
-        return Qt::Key_unknown;
-    }
-}
 
 Input::Input(QRect screen)
     : bounds(screen),
@@ -143,7 +115,8 @@ void Input::event(int type, int first, int second)
     if (type == EVT_KEYPRESS || type == EVT_KEYPRESS_EXT || type == EVT_KEYRELEASE
         || type == EVT_KEYRELEASE_EXT || type == EVT_KEYREPEAT || type == EVT_KEYREPEAT_EXT) {
         const auto key = qtKey(first);
-        if (key == Qt::Key_PageUp || key == Qt::Key_PageDown)
+        if (key == Qt::Key_PageUp || key == Qt::Key_PageDown || key == Qt::Key_VolumeUp
+            || key == Qt::Key_VolumeDown)
             pbtrace::mark("ink-page-key", type, QRect(first, second, 1, 1));
     }
     if (type == EVT_INIT) {
