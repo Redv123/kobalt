@@ -71,7 +71,7 @@ PageRefreshRegions pageRefreshRegions(const QImage &image)
     if (content.imageOnly && content.images.known && content.images.rectangles.size() == 1
         && content.placeholders.isEmpty()) {
         const auto rect = content.images.rectangles.first();
-        if (quint64(rect.width()) * rect.height() * 2 >= quint64(image.width()) * image.height())
+        if (coversHalfPage(rect.size(), image.size()))
             regions.illustration = rect;
     }
     return regions;

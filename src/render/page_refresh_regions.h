@@ -11,6 +11,13 @@ inline bool hasVisibleColor(QRgb pixel)
     return qMax(red, qMax(green, blue)) - qMin(red, qMin(green, blue)) > 10;
 }
 
+// Keep inline image processing and the display's illustration policy disjoint.
+inline bool coversHalfPage(QSize image, QSize page)
+{
+    return !image.isEmpty() && !page.isEmpty()
+            && quint64(image.width()) * image.height() * 2 >= quint64(page.width()) * page.height();
+}
+
 // Return the page areas that need a full refresh after a page turn.
 QRegion pageRefreshRegions(const QImage &image, bool colorDevice);
 
