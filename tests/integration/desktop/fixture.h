@@ -1457,6 +1457,8 @@ QString textSizeCaption(Fixture &fixture, const char *row = "settingsThemingText
 
 bool revealNitpick(Fixture &fixture, const char *name);
 
+void findFootnoteReference(Fixture &fixture, const QString &path, const char *phrase,
+                           const char *label);
 void inpageFootnotesTour(Fixture &fixture, const QString &name, bool screenshots);
 
 void verticalJustificationTour(Fixture &fixture, const QString &name, bool screenshots);

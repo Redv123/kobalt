@@ -382,6 +382,33 @@ void chapterGroups(Fixture &fixture, const QString &name)
     QVERIFY(revealChapter("chapter4"));
 }
 
+void findFootnoteReference(Fixture &fixture, const QString &path, const char *phrase,
+                           const char *label)
+{
+    QVERIFY(fixture.press("readingPage"));
+    QVERIFY(fixture.press("readingMenuSearchOpen"));
+    auto *query = qobject_cast<QLineEdit *>(fixture.widget("searchQuery"));
+    QVERIFY(query);
+    query->setText(QString::fromLatin1(phrase));
+    QVERIFY(fixture.press("searchSubmit"));
+    QVERIFY(fixture.pressSearchResult());
+    QTRY_VERIFY(!fixture.state().value("busy").toBool());
+    // Clear the temporary search highlight before capturing the passage.
+    const int page = fixture.state().value("page").toInt();
+    QVERIFY(fixture.turnPage(1));
+    QTRY_COMPARE(fixture.state().value("page").toInt(), page + 1);
+    // Pagination can move the citation onto the page after the search phrase.
+    if (fixture.linkPoint(path, label).x() >= 0)
+        return;
+    QVERIFY(fixture.turnPage(-1));
+    QTRY_COMPARE(fixture.state().value("page").toInt(), page);
+    if (fixture.linkPoint(path, label).x() >= 0)
+        return;
+    QVERIFY(fixture.turnPage(-1));
+    QTRY_COMPARE(fixture.state().value("page").toInt(), page - 1);
+    QVERIFY2(fixture.linkPoint(path, label).x() >= 0, phrase);
+}
+
 void inpageFootnotesTour(Fixture &fixture, const QString &name, bool screenshots)
 {
     const auto scene = [&](const QString &suffix) {

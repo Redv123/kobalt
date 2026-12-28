@@ -82,6 +82,38 @@ void DesktopTests::inpageFootnotes()
     inpageFootnotesTour(fixture, dark ? "six-inch-dark" : "six-inch-light", false);
 }
 
+// Keep the marker on its own page regardless of font metrics. Each search
+// should reach that same marker, including when pagination moved it forward.
+void DesktopTests::footnoteReferenceAcrossPages()
+{
+    Fixture fixture;
+    QVERIFY(fixture.prepared);
+    auto files = test::linkBook();
+    files["OEBPS/first.xhtml"] =
+            "<html xmlns='http://www.w3.org/1999/xhtml' xmlns:epub='http://www.idpf.org/2007/ops'><body>"
+            "<p>Opening paragraph.</p>"
+            "<p style='page-break-before:always'>Before the citation.</p>"
+            "<p style='page-break-before:always'>Citing paragraph."
+            "<a epub:type='noteref' href='Notes/foot%20notes.xhtml#short'>[1]</a></p>"
+            "<p style='page-break-before:always'>After the citation.</p>"
+            "<p style='page-break-before:always'>Final paragraph.</p></body></html>";
+    const auto path = fixture.directory.filePath("citation.epub");
+    QVERIFY(writeBook(fixture.directory.path(), "citation.epub", files));
+    auto preferences = storage::readJson(fixture.paths.preferences());
+    preferences["inpage_footnotes"] = true;
+    QVERIFY(storage::writeJson(fixture.paths.preferences(), preferences));
+    QSignalSpy opened(&fixture.window, &desktop::Window::bookOpened);
+    fixture.window.openBook(path);
+    QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 10000);
+    QTRY_VERIFY(!fixture.state().value("busy").toBool());
+    for (const auto *phrase : { "Before the citation", "Citing paragraph", "After the citation" }) {
+        findFootnoteReference(fixture, path, phrase, "[1]");
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(fixture.linkPoint(path, "[1]").x() >= 0, phrase);
+    }
+}
+
 // Checks the Page spacing sheet through the reader: every mode and scope, the sample, one and two columns, and saved values.
 void DesktopTests::verticalJustification()
 {
