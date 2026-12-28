@@ -220,6 +220,13 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
         }
         reachable = count;
     }
+    // Prefer a plan that improves spacing without adding abrupt transitions.
+    // Keep a penalized alternative only if neither length yields such a plan.
+    // Charge each extra jump like stretching a line by one natural space per gap.
+    const double meanGap = double(spaces[words - 1]) / (words - 1);
+    const double jumpCost = meanGap * meanGap * meanGap;
+    double fallbackCost = original.cost;
+    bool guarded = false;
     for (int n = lines; n >= lines - 1; --n) {
         const int slot = finalSlot[lines - n];
         if (slot < 0)
@@ -239,7 +246,7 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
             const auto score = measure(candidate, n);
             // The score chooses which paths to inspect. These checks compare
             // each complete paragraph to the original, including the tail.
-            if (score.adjustment > original.adjustment + 1e-8 || score.jumps > original.jumps
+            if (score.adjustment > original.adjustment + 1e-8
                 || score.penultimate > original.penultimate || score.hyphens > original.hyphens)
                 continue;
             if (score.loose > best.loose || score.veryLoose > best.veryLoose
@@ -250,10 +257,21 @@ static bool tightenParagraph(LVFormatter *fmt, ParagraphPlan &plan, int lines, i
                         + std::max(best.loose - score.loose, best.veryLoose - score.veryLoose)
                 || score.shortTail > best.shortTail || score.tinyTail > best.tinyTail)
                 continue;
-            best = score;
+            if (score.jumps > original.jumps) {
+                const double total = score.cost + jumpCost * (score.jumps - original.jumps);
+                if (guarded || total >= fallbackCost - 1e-8)
+                    continue;
+                // Keep the original bounds while looking for a guarded
+                // winner. A later rank can beat this path after penalties.
+                fallbackCost = total;
+            } else {
+                best = score;
+                guarded = true;
+            }
             winningLines = n;
             std::copy_n(candidate, n + 1, winner);
-            break;
+            if (guarded)
+                break;
         }
     }
     if (!winningLines)

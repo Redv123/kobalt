@@ -132,6 +132,7 @@ static void checkJustifiedParagraph()
     // down lowers the cubic cost but makes adjacent lines less even.
     const lString32 dialogue(U"“There you are right,” I said. “I know no more than the dead where "
                              U"even to look for them.” Then we drifted into other matters.");
+    const lString32 combined = prose + U" " + dialogue;
     const lString32 jo(
             U"Jo, thus apostrophized, gives a slouch backward, and another slouch forward, "
             U"and another slouch to each side, and confronts the eloquent Chadband with evident "
@@ -172,10 +173,10 @@ static void checkJustifiedParagraph()
             require(starts(prose, 256, hyphens, light, cached)
                             == QVector<int>({ 0, 12, 27, 42, 59, 70, 87, 104, 120 }),
                     "Paragraph plan missed a useful earlier dictionary break");
-            // The cheapest wider path at 320 saves two very loose lines
-            // but adds two dictionary splits. Retain the original instead.
+            // The cheapest path adds two splits. A runner-up ends the
+            // sixth line at a whole word and removes the last split.
             require(starts(prose, 320, hyphens, light, cached)
-                                    == QVector<int>({ 0, 19, 38, 54, 77, 96, 111 })
+                                    == QVector<int>({ 0, 19, 38, 54, 77, 96, 116 })
                             && starts(prose, 321, hyphens, light, cached)
                                     == starts(prose, 321, hyphens, light, cached, 0, true),
                     "The second pass introduced extra dictionary splits");
@@ -187,6 +188,20 @@ static void checkJustifiedParagraph()
                     "Justification made the spacing less even at a normal reading size");
             require(starts(prose, 560, LTEXT_ALIGN_WIDTH, light, cached) == planned,
                     "Paragraph plan changed with break table or light formatting");
+            // At 545 px the veto keeps two very loose lines. The cheapest
+            // path adds three jumps. The runner-up adds just one and
+            // removes a very loose line by borrowing a single pixel.
+            require(starts(combined, 545, LTEXT_ALIGN_WIDTH, light, cached, 32)
+                            == QVector<int>({ 0, 31, 62, 96, 127, 161, 194, 226 }),
+                    "The spacing penalty did not select the smoother runner-up");
+            // A lower cubic cost must not displace a guarded six-line
+            // layout with a seventh line and two more very loose lines.
+            const lString32 panorama(
+                    U"It was about eleven o’clock. The sun shone somewhat to the left and behind "
+                    U"him and brightly lit up the enormous panorama which, rising like an "
+                    U"amphitheater, extended before him in the clear rarefied atmosphere.");
+            require(starts(panorama, 586, LTEXT_ALIGN_WIDTH, light, cached, 32).size() == 6,
+                    "A spacing fallback displaced a shorter guarded layout");
             auto indented =
                     starts(lString32(U" ") + prose + U" ", 560, LTEXT_ALIGN_WIDTH, light, cached);
             require(indented.size() == planned.size(), "Collapsed spaces changed line count");

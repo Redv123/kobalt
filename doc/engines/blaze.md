@@ -10,6 +10,18 @@ The engine knows a fixed list of hyphenation pattern names. `src/engine/blaze/da
 
 Preserve the GPLv2 notice in `src/engine/blaze/README.TXT`, the license text in `src/engine/blaze/COPYING`, the image-scaler license, and the copyright headers. Keep self-contained Blaze code in `extensions/`. Edit the inherited files where the parser, formatter or font manager needs to call it. The former `dependencies/crengine-patches.txt` series and its patch files are retained in Git history. Their changes are integrated into this source; builds do not apply a second engine patch stack.
 
+## Justified paragraphs
+
+Fitting as many words as possible on each line can leave wide gaps several lines later. Blaze looks ahead across a paragraph, using the widths the formatter has already measured. It limits the search around those breaks so the cost of paginating a book stays predictable. A lower score can still hide an unusually wide gap, so Blaze also checks the widest gaps and the variation between lines before accepting a new layout.
+
+A word may miss fitting by only a few pixels. In blind comparisons of English prose, the reader usually preferred the version that allowed slight tightening. The comparisons deliberately used pages where the breaks differed. They tell us little about how often tightening helps across a whole book.
+
+Blaze tries tightening only if a loose line remains. The allowance grows with the font size because a fixed number of pixels matters less in larger type. A cap on each space keeps words distinct. Allowing one fewer line can remove a short ending. Requiring the original line count would rule out that improvement.
+
+An abrupt change in spacing can draw the eye. Blaze prefers layouts that avoid adding one. It can accept an extra change when the reduction in wide gaps justifies it. A blanket ban would sometimes preserve a much worse line. The final line is usually ragged, so Blaze protects very short endings without rewarding a full last line.
+
+See [paragraph scoring and search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose) and [reader controls](../reader/typography.md).
+
 ## Markdown
 
 The built-in Markdown provider accepts UTF-8 files with the `.md` or `.markdown` suffix, in any case. It supplies one named stream. Blaze reads that stream directly through MD4C, using the GitHub dialect. It parses the generated markup in memory and builds the table of contents from headings. The reader uses one document fragment for bookmarks, highlights and shared positions. Text and Layout previews open the same stream in a separate document at the current position. The filename supplies the title.
