@@ -118,7 +118,7 @@ public:
     bool begin(const RetainOpening &retainOpening, LibraryOpening opening = {});
     bool handleHomeKey(QKeyEvent *event);
     void forgetSleepScreen();
-    static void openingInNickel(const LibraryOpening &opening, const std::function<void()> &open);
+    static void openingInNickel();
     // Opens the book that Kobalt showed last in the background, when it is
     // still a plain EPUB on the device, and keeps it as a closed book is kept.
     // Tapping it then takes the fast reopening path. Any opening, USB or
@@ -149,8 +149,6 @@ private:
     // Takes the reader out of its page, so that only Kobalt deletes it, and
     // pops the page. Nickel shows its view under the page again.
     void releaseReaderPage();
-    std::unique_ptr<ReaderOpeningView> nickelHandoff();
-    QPixmap switchFrame(RecentReader destination);
     // Sends Nickel's lifecycle to the Library session while it exists.
     void routeLifecycleToLibrary();
 #ifdef KOBALT_SCENARIO_PLAYER

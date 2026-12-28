@@ -16,7 +16,6 @@
 #include "hosts/kobo/display/refresh_policy.h"
 #include "hosts/kobo/display/reader_screen.h"
 #include "hosts/kobo/display/sleep_refresh.h"
-#include "hosts/kobo/display/book_handoff.h"
 #include <QApplication>
 #include <QBackingStore>
 #include <QDialog>
@@ -328,8 +327,6 @@ static void flushReaderUsing(QBackingStore *store, const QRegion &region, QWindo
         deliver(region, { { region.boundingRect(), direct | partialMode } });
         return;
     }
-    if (BookHandoff::redundant(store, region, target, offset))
-        return;
     if (!readerOwnsScreen() || store->window() != readerHandle(readerWindow)
         || (target && target != store->window()) || !offset.isNull() || region.isEmpty()
         || !readerWindow->rect().contains(region.boundingRect())) {

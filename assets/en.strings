@@ -1869,8 +1869,6 @@
 "opening.native" = "Opening in the built-in reader";
 "opening.native_brand" = "Letting %1 handle this book";
 "opening.protected" = "This book is protected";
-"opening.drm_handoff" = "Opening in %1’s reader";
-"opening.drm_notice" = "This book is DRM-protected";
 "opening.unsupported_format" = "Kobalt can't open this file format.";
 "opening.failed" = "Couldn't open this book";
 "opening.damaged" = "The file may be damaged or incomplete.";

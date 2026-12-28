@@ -1,6 +1,5 @@
 #include "nickel_page.h"
 #include "native_font_scale.h"
-#include "../display/book_handoff.h"
 #include "nickel_controller.h"
 #include "native_symbol.h"
 #include "support/diagnostics.h"
@@ -203,13 +202,11 @@ bool NickelPage::push(QWidget *content, Events events, Bars bars)
 }
 
 namespace {
-QWidget *stackParent(QWidget *expected = nullptr)
+QWidget *stackParent()
 {
     if (!NickelPage::available() || !stack().current)
         return nullptr;
     auto *current = stack().current(stack().instance());
-    if (expected && current != expected)
-        return nullptr;
     auto *parent = current ? current->parentWidget() : nullptr;
     auto *layout = parent ? qobject_cast<QStackedLayout *>(parent->layout()) : nullptr;
     return layout && layout->currentWidget() == current ? parent : nullptr;
@@ -292,11 +289,11 @@ bool NickelPage::showLibrary(QWidget *library)
     return true;
 }
 
-bool NickelPage::holdForSwitch(const QPixmap &handoff)
+bool NickelPage::holdForSwitch()
 {
     if (!shown() || !placed || !content() || heldFrame)
         return false;
-    const auto frame = handoff.isNull() ? content_->grab() : handoff;
+    const auto frame = content_->grab();
     if (frame.isNull())
         return false;
     content_->hide();
@@ -310,13 +307,6 @@ bool NickelPage::holdForSwitch(const QPixmap &handoff)
     cover->setPixmap(frame);
     cover->show();
     heldFrame = cover;
-    handoffStart.reset();
-    if (!handoff.isNull()) {
-        handoffStart = std::make_shared<platform::BookHandoff>();
-        handoffStart->watch(cover);
-        cover->repaint();
-        handoffStart->shown.start();
-    }
     return true;
 }
 
@@ -338,15 +328,8 @@ std::unique_ptr<NickelPage> NickelPage::parkHeldReader()
 
 bool NickelPage::canRetire() const
 {
-    if (QCoreApplication::closingDown() || !shown() || controller->removing || !placed || !page
-        || !page->parentWidget() || page->parentWidget() != stackParent(page))
-        return false;
-    if (!heldFrame)
-        return content();
-    // Only a handoff to Nickel can retire a held page. A Kobalt switch
-    // still needs its page on the stack, including during cancellation.
-    return handoffStart && !content_ && heldReader && heldReader->isHidden()
-            && heldReader->parentWidget() == page;
+    return !QCoreApplication::closingDown() && shown() && !controller->removing && placed
+            && !heldFrame && content() && page->parentWidget() == stackParent();
 }
 
 std::unique_ptr<NickelPage> NickelPage::retire()
@@ -354,11 +337,9 @@ std::unique_ptr<NickelPage> NickelPage::retire()
     if (!canRetire())
         return {};
     auto next = std::make_unique<NickelPage>();
-    if (content_) {
-        content_->hide();
-        page->layout()->removeWidget(content_);
-        content_.clear();
-    }
+    content_->hide();
+    page->layout()->removeWidget(content_);
+    content_.clear();
     // Nickel's removal of the page must leave the content in it.
     placed->clear();
     auto *old = controller.data();
@@ -369,9 +350,6 @@ std::unique_ptr<NickelPage> NickelPage::retire()
     // Take that back before the event loop runs. The controller goes alone.
     QCoreApplication::removePostedEvents(page, QEvent::DeferredDelete);
     delete old;
-    // Keep the frame until Nickel has hidden the page, then discard it
-    // before the prepared page can be pushed for the next book.
-    reveal();
     delete page->layout();
     page->setObjectName(QString());
     page->setProperty(keptProperty, true);

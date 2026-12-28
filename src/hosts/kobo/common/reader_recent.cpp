@@ -103,7 +103,7 @@ void ReaderCoordinator::enableLibraryOpening()
             // The Store must go before Nickel authorizes the book. Keep only
             // its last frame and the full-screen page, including any prepared
             // reader already parented there.
-            if (libraryPage && libraryPage->holdForSwitch(switchFrame(opening.reader))) {
+            if (libraryPage && libraryPage->holdForSwitch()) {
                 session->setParent(nullptr);
                 readerPage = std::move(libraryPage);
             }
@@ -118,12 +118,9 @@ void ReaderCoordinator::enableLibraryOpening()
                             && NativeLifecycle::stockStorageGeneration() == storage) {
                             if (recentAction)
                                 recentAction->deleteLater();
-                            auto next = opening;
-                            if (next.reader == RecentReader::Nickel && readerPage) {
-                                next.handoffShown = readerPage->handoffShown();
+                            if (opening.reader == RecentReader::Nickel)
                                 releaseReaderPage();
-                            }
-                            if (!openRecentVolume(identity, this, recentAction, next))
+                            if (!openRecentVolume(identity, this, recentAction, opening))
                                 openLibrary();
                         }
                         // A native prompt can defer authorization. Keep the
@@ -299,10 +296,8 @@ void ReaderCoordinator::finishRecentOpening()
     next.tap = recentTap;
     next.reader = recentReader;
     // Give Nickel its page back before it presents a prompt or its own reader.
-    if (recentReader == RecentReader::Nickel && readerPage) {
-        next.handoffShown = readerPage->handoffShown();
+    if (recentReader == RecentReader::Nickel)
         releaseReaderPage();
-    }
     if (!openRecentVolume(target, this, recentAction, next) && next.fromLibrary)
         openLibrary();
     // A native prompt can defer or refuse authorization. Release the old

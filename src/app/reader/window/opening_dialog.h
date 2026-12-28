@@ -10,7 +10,7 @@
 namespace kobalt::opening {
 class OpeningDialog final : public QDialog
 {
-    class OpeningIcon;
+    class OpeningRedirect;
 
 public:
     OpeningDialog(QWidget *background, bool dark, PresentationFactory makePresentation,
@@ -78,8 +78,7 @@ private:
     QLabel *brand = nullptr;
     QLabel *label = nullptr;
     QLabel *hint = nullptr;
-    OpeningIcon *redirect = nullptr;
-    OpeningIcon *lock = nullptr;
+    OpeningRedirect *redirect = nullptr;
     ui::ChoiceModal *failureDialog = nullptr;
     bool fallback = false, automatic = false;
     std::unique_ptr<WindowPresentation> presentation;

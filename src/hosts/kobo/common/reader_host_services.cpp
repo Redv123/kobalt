@@ -313,8 +313,7 @@ ReaderHostServices readerHostServices()
         result.hardware.setBluetooth = std::move(radios.setBluetooth);
     }
     result.display.presentation = [](QWidget *reader) {
-        return makeWindowPresentation(reader, nativeReaderSleepScreenAvailable(), {},
-                                      nativeHandoffEnd());
+        return makeWindowPresentation(reader, nativeReaderSleepScreenAvailable());
     };
 #ifndef KOBALT_READER_HARDWARE
     result.diagnostics.continuousStateReports = true;

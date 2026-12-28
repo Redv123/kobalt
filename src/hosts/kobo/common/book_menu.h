@@ -3,15 +3,8 @@
 #include <QElapsedTimer>
 #include <QString>
 #include <functional>
-#include <memory>
 class QFileInfo;
 class QMenu;
-
-namespace kobalt {
-namespace platform {
-class BookHandoff;
-}
-} // namespace kobalt
 
 namespace kobalt {
 bool previewBook(const void *volume);
@@ -62,7 +55,6 @@ struct LibraryOpening
     QString fingerprint{};
     OpeningTap tap{};
     RecentReader reader = RecentReader::Kobalt;
-    std::shared_ptr<platform::BookHandoff> handoffShown{};
 };
 
 void chooseReaderForOpening(const QString &identity, LibraryOpening opening = {});

@@ -115,8 +115,8 @@ kobalt_show_reader(void *mixin, const void *volume, const void *keys, void *libr
         && kobalt::readerChoice(volume, alternativeEnabled(), &opening) && beginOpening
         && beginOpening(volume, { keys, library, bookmark }, opening))
         return;
-    kobalt::nickel::ReaderCoordinator::openingInNickel(
-            opening, [&] { nativeShowReader(mixin, volume, keys, library, bookmark); });
+    kobalt::nickel::ReaderCoordinator::openingInNickel();
+    nativeShowReader(mixin, volume, keys, library, bookmark);
 }
 
 extern "C" __attribute__((visibility("default"))) void kobalt_continue_using(void *manager)

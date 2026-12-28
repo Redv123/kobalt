@@ -109,20 +109,13 @@ void checkOpening(QApplication &app)
                     "normal opening builds no failure card");
             view->showFallback(kobalt::OpeningFallback::Protected);
             app.processEvents();
-            require(progress->isHidden() && !window->findChild<QWidget *>("openingFailure"),
-                    "handoff needs neither a progress bar nor confirmation");
+            require(progress->isVisible() && progress->value() == 100
+                            && !window->findChild<QWidget *>("openingFailure"),
+                    "handoff keeps a completed progress bar without confirmation");
             require(label->text() == kobalt::strings::get("opening.native"), "handoff caption");
-            auto *lock = window->findChild<QWidget *>("openingLock");
-            require(lock && lock->isVisible() && hint
-                            && hint->text() == kobalt::strings::get("opening.drm_notice").toUpper(),
-                    "a protected book explains the handoff");
-            view->showFallback(kobalt::OpeningFallback::Protected, "Kobo");
-            require(label->text() == kobalt::strings::get("opening.drm_handoff").arg("Kobo"),
-                    "the handoff names the reader on a branded device");
             view->showFallback(kobalt::OpeningFallback::Remembered);
             app.processEvents();
-            require(lock->isHidden()
-                            && hint->text() == kobalt::strings::get("opening.remembered").toUpper()
+            require(hint->text() == kobalt::strings::get("opening.remembered").toUpper()
                             && !window->findChild<QWidget *>("openingFailure"),
                     "remembered failure uses neutral automatic handoff");
             view->showFallback(kobalt::OpeningFallback::Failure);

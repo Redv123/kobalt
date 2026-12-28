@@ -15,7 +15,6 @@
 #include "progress_policy.h"
 #include "reader_environment.h"
 #include "reader_host_services.h"
-#include "window_presentation.h"
 #include "app/messages/opening_message.h"
 #include "app/messages/recovery_message.h"
 #include "storage/profile_database.h"
@@ -608,26 +607,17 @@ void ReaderCoordinator::fail(const QString &reason, kobalt::OpeningFallback stat
                 std::make_shared<std::unique_ptr<kobalt::NativeOpening>>(std::move(fallback));
         busy = true;
         watch();
-        // A newly shown dialog can paint immediately on Nickel. Prepare the
-        // handoff first so it never flashes a cancellable opening logo.
-        const auto brand = readerBrandName(readerBrand());
-        if (automatic)
-            run.loading->showFallback(state, brand);
         if (!run.loading->window()->isVisible()) {
             run.loading->window()->show();
             run.loading->window()->raise();
         }
-        if (!automatic)
-            run.loading->showFallback(state, brand);
+        run.loading->showFallback(state, readerBrandName(readerBrand()));
         run.fallbackAlert = run.loading->window();
         kobalt::bindReaderFallback(
                 this, run.fallbackAlert,
-                [this, epoch, retained, publicationRejected,
-                 parent = QPointer<QWidget>(run.fallbackAlert->parentWidget())] {
-                    if (epoch != generation) {
-                        cancelHandoff(parent);
+                [this, epoch, retained, publicationRejected] {
+                    if (epoch != generation)
                         return;
-                    }
                     busy = false;
                     run.fallbackAlert.clear();
                     hideLoading();
@@ -638,10 +628,9 @@ void ReaderCoordinator::fail(const QString &reason, kobalt::OpeningFallback stat
                         if (publicationRejected)
                             kobalt::rememberNativeBook(run.identity, run.filePath, false);
                         (*retained)->openStock();
-                    } else
-                        cancelHandoff(parent);
+                    }
                 },
-                automatic ? 0 : -1);
+                automatic ? 3000 : -1);
         if (run.fallbackAlert)
             connect(run.fallbackAlert.data(), &QDialog::finished, this, [this, epoch](int result) {
                 if (epoch == generation) {

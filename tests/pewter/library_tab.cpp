@@ -9,16 +9,12 @@
 #  include "storage/record_writer.h"
 #  include "hosts/kobo/common/library_session.h"
 #  include "hosts/kobo/common/nickel_page.h"
-#  include "hosts/kobo/display/book_handoff.h"
 #  include "hosts/kobo/common/reader_host_services.h"
-#  include "hosts/kobo/common/window_presentation.h"
 #  include "hosts/shared/start_screen.h"
 #endif
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDebug>
-#include <QDialog>
-#include <QKeyEvent>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -653,143 +649,9 @@ MainNavButton *button(QWidget *parent, QHBoxLayout *row, const char *name)
 }
 } // namespace
 
-class CustomWebView : public QWidget
-{
-    Q_OBJECT
-public:
-    using QWidget::QWidget;
-};
-
-class ReadingView : public QWidget
-{
-    Q_OBJECT
-public:
-    using QWidget::QWidget;
-    int keys = 0;
-
-    void keyPressEvent(QKeyEvent *) override { ++keys; }
-
-    void keyReleaseEvent(QKeyEvent *) override { ++keys; }
-
-signals:
-    void readerDoneLoading();
-    void readerLoadFailed();
-};
-
-static void checkReaderHandoff()
-{
-    QWidget window;
-    window.show();
-    {
-        kobalt::platform::BookHandoff refresh;
-        QImage frame(120, 160, QImage::Format_RGB32);
-        frame.fill(Qt::white);
-        check(!refresh.unchanged(&frame, false), "A partial paint cannot establish a full frame");
-        check(!refresh.unchanged(&frame), "The first handoff reaches the panel");
-        check(refresh.unchanged(&frame, false),
-              "A partial repaint of the same pixels is redundant");
-        check(refresh.unchanged(&frame), "The unchanged handoff needs no second refresh");
-        frame.setPixel(8, 8, qRgb(0, 0, 0));
-        check(!refresh.unchanged(&frame), "Even a small visible change must reach the panel");
-        check(!refresh.unchanged(nullptr) && !refresh.unchanged(&frame),
-              "An unknown surface invalidates the last submission");
-    }
-    QDialog handoff(&window);
-    handoff.resize(window.size());
-    const auto cover = [&] { return window.findChild<QWidget *>("handoffCover"); };
-    kobalt::nickel::withHandoffCover(handoff, [&] {
-        check(cover() && cover()->isVisible() && cover()->geometry() == window.rect(),
-              "The native opener sees a full handoff frame");
-        check(!handoff.isVisible(), "The handoff does not take modal input");
-    });
-    check(!cover(), "A refused opening leaves no cover");
-    kobalt::nickel::withHandoffCover(
-            handoff, [&] { kobalt::nickel::cancelHandoff(&window); }, nullptr,
-            kobalt::nickel::HandoffEnd::NativeLoader);
-    check(!cover(), "A refused opening cannot leave a native loader cover");
-    for (bool early : { false, true }) {
-        ReadingView page(&window);
-        kobalt::nickel::withHandoffCover(handoff, [&] {
-            if (early)
-                emit page.readerDoneLoading();
-            page.show();
-        });
-        auto *watchdog = cover() ? cover()->findChild<QTimer *>() : nullptr;
-        check(watchdog && watchdog->isActive() && watchdog->isSingleShot(),
-              "Missing completion has a bounded recovery");
-        if (watchdog)
-            QMetaObject::invokeMethod(watchdog, "timeout");
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        check(!cover() && page.isVisible(), "A missed completion cannot trap the reader");
-    }
-    {
-        ReadingView page(&window);
-        CustomWebView content(&page);
-        auto previous = std::make_shared<kobalt::platform::BookHandoff>();
-        auto &shown = previous->shown;
-        shown.start();
-        kobalt::nickel::withHandoffCover(handoff, [&] { page.show(); });
-        emit page.readerDoneLoading();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        check(cover() && cover()->isVisible(), "Loading can finish before the KEPUB paints");
-        content.repaint();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        check(cover(), "A fast page still shows the handoff");
-        const auto turn = [&] {
-            QKeyEvent press(QEvent::KeyPress, Qt::Key_F24, Qt::NoModifier);
-            QKeyEvent release(QEvent::KeyRelease, Qt::Key_F24, Qt::NoModifier);
-            QApplication::sendEvent(&page, &press);
-            QApplication::sendEvent(&page, &release);
-        };
-        turn();
-        check(!page.keys, "A hardware button cannot turn a hidden page");
-        waitFor([&] { return !cover(); }, "A painted page replaces the handoff");
-        turn();
-        check(page.keys == 2, "The visible reader gets its hardware buttons back");
-        check(shown.elapsed() >= 2000, "The handoff stays visible for two seconds");
-
-        page.hide();
-        kobalt::nickel::withHandoffCover(handoff, [&] { page.show(); }, previous);
-        QCoreApplication::processEvents();
-        check(cover(), "Elapsed time alone cannot dismiss a slow handoff");
-        emit page.readerDoneLoading();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        check(cover(), "The slow KEPUB must paint after loading");
-        content.repaint();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        check(!cover(), "The slow page does not wait a second time");
-    }
-    {
-        // Nickel can show its own loader before creating a ReadingView.
-        QWidget loader(&window);
-        QElapsedTimer shown;
-        shown.start();
-        kobalt::nickel::withHandoffCover(
-                handoff, [&] { loader.show(); }, nullptr, kobalt::nickel::HandoffEnd::NativeLoader);
-        check(cover() && loader.isVisible(), "The native loader starts under the handoff");
-        waitFor([&] { return !cover(); }, "The native loader takes over before a page arrives");
-        check(shown.elapsed() >= 2000 && loader.isVisible(), "The loader replaces the message");
-    }
-    for (int step = 1; step < 4; ++step) {
-        ReadingView page(&window);
-        kobalt::nickel::withHandoffCover(handoff, [&] { page.show(); });
-        check(cover() && cover()->isVisible(), "A blank native reader keeps the handoff");
-        QDialog message(&window, Qt::SubWindow);
-        if (step == 1)
-            page.hide();
-        else if (step == 2)
-            emit page.readerLoadFailed();
-        else
-            message.show();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        check(!cover(), "The handoff clears on first page, navigation or a native message");
-    }
-}
-
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    checkReaderHandoff();
     // Nickel's main window on firmware 4: a content widget holds the page
     // stack and, below it, the navigation bar.
     QWidget window;
