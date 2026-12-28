@@ -37,6 +37,7 @@ QJsonObject bookDefaults(const QJsonObject &preferences, int marginLimit)
         defaults[key] = normalization.value(key);
     defaults.remove("font_face");
     applyFontDefault(defaults, preferences);
+    defaults["legacy_justification"] = preferences.value("legacy_justification").toBool();
     defaults["vertical_justification"] =
             verticalSpacingMode(preferences.value("vertical_justification"));
     defaults["vertical_spacing_scope"] =
@@ -121,6 +122,7 @@ void applyBookDefaults(QJsonObject &saved, const QJsonObject &defaults)
     saved.remove("avoid_wasteful_styling");
     saved.remove("book_beautifier");
     // Settings choices replace stale book values.
+    saved["legacy_justification"] = defaults.value("legacy_justification").toBool();
     saved["columns"] = 1;
     saved["vertical_justification"] = verticalSpacingMode(defaults.value("vertical_justification"));
     saved["vertical_spacing_scope"] =

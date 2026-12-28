@@ -285,6 +285,7 @@ extern int gRootFontSize;
                                                                       // children and table-cells without proper parents
 
 // Enable everything
+#define BLOCK_RENDERING_BALANCE_JUSTIFIED_PROSE            0x04000000 // Blaze paragraph planning
 #define BLOCK_RENDERING_FULL_FEATURED                      0x7FFFFFFF
 
 // Some macros (for shorter lines of code)

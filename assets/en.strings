@@ -1241,6 +1241,8 @@
 "settings.publisher_page_numbers_description" = "Use the print edition's page labels when available.";
 "settings.sideloaded_fonts_first" = "Show sideloaded fonts first";
 "settings.sideloaded_fonts_first_description" = "List your own fonts before recommended fonts in every typeface picker.";
+"settings.legacy_justification" = "Use legacy justification";
+"settings.legacy_justification_description" = "Fit as many words as possible on each line instead of balancing space across the paragraph.";
 "settings.fine_typography" = "More text size and line spacing options";
 "settings.fine_typography_description" = "Change the text size in steps of 0.25 pt and set line spacing as low as 80%.";
 "settings.section_nitpicks" = "Nitpicks";

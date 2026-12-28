@@ -14,6 +14,7 @@ enum class PreferenceCheck : std::size_t {
     IgnoreInactiveReadingTime,
     NeverAskToFinish,
     FineTypography,
+    LegacyJustification,
     Count
 };
 
@@ -63,6 +64,10 @@ inline constexpr std::array<PreferenceCheckSpec, preferenceCheckCount> preferenc
           PreferenceCheckRestore::ResetToDefault, "settingsFineTypography",
           strings::key("settings.fine_typography"),
           strings::key("settings.fine_typography_description"), ui::ControlIcon::Typography },
+        { PreferenceCheck::LegacyJustification, "legacy_justification", false,
+          PreferenceCheckRestore::ResetToDefault, "settingsLegacyJustification",
+          strings::key("settings.legacy_justification"),
+          strings::key("settings.legacy_justification_description"), ui::ControlIcon::Typography },
 } };
 
 constexpr bool preferenceCheckSpecsOrdered()

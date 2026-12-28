@@ -598,6 +598,26 @@ The importer follows `fallback` chains in the manifest until it finds a supporte
 
 **Upstream:** not upstream.
 
+### Paragraph breaks for justified prose
+
+**Summary:** Blaze can move a word to the next line to avoid large gaps several lines later.
+
+After measurement, Blaze considers the fullest legal line and up to two earlier word breaks at each boundary. A backwards pass scores the extra width per gap cubed. At each starting point it keeps one continuation, accepting a lower score only if neither count of loose lines goes up. This can miss a better combination across the whole paragraph. The final line only has to fit. The chosen path preserves the line count and goes through the usual line builder in both light and full formatting.
+
+The two counts estimate how often the average gap would exceed twice or three times the natural space width, using the measured advances before alignment. Tracking, hanging punctuation and varying space widths can change the gaps on the rendered page.
+
+To avoid scoring short paragraphs, Blaze skips text whose natural advance fits within the combined measure of the first two lines. This can skip three short lines when long words prevent a close fit.
+
+The search uses fixed storage for up to 2048 characters, 256 words and 64 lines. It requires ordinary breakable spaces, a fixed measure apart from indentation, and no hyphenation or space shrinking. Unsupported paragraphs take the ordinary path before the first line is emitted.
+
+Separate loops validate break flags and nondecreasing advances so the compiler can check several characters at once. The search stops testing earlier starts once even the shortest viable line is too wide. For a planned paragraph with a single source, light formatting can skip the second check for internal collapsed spaces and ignored characters. Full formatting still builds individual words for drawing.
+
+The document's block rendering flags include `BLOCK_RENDERING_BALANCE_JUSTIFIED_PROSE` by default. The legacy justification preference clears it. The flags participate in the rendering hash and `createFormattedText` copies the choice to each formatter. Switching invalidates the layout without discarding parsed text. Formatting version `0x0051` retires the old geometry. The [stylesheet parser](crengine/src/lvstsheet.cpp) ignores this preference when evaluating `-cr-only-if: full-featured`, so changing line breaks preserves the same CSS capabilities.
+
+**Code:** `processParagraphHorizontal` in [lvtextfm.cpp](crengine/src/lvtextfm.cpp) and [paragraph_breaks.inc](extensions/paragraph_breaks.inc).
+
+**Upstream:** not upstream. By inspection, `LVFormatter::processParagraph` selects each line in turn.
+
 ### Thai line breaks without a dictionary
 
 **Summary:** emergency wrapping of Thai text keeps leading vowels and attached marks with their consonant.

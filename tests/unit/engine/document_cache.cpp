@@ -1003,6 +1003,25 @@ int main(int argc, char **argv)
                 "A mode change saved the wrong document cache identity");
         require(samePixels(plainAgain.image(0), parsed.image(0)),
                 "A mode change saved different cached pages");
+        // Switch only the line breaker, in both directions. Each changed
+        // layout should be rebuilt once while the parsed document survives.
+        auto justified = settings;
+        justified["text_alignment"] = "justify";
+        for (bool legacy : { false, true, false }) {
+            justified["legacy_justification"] = legacy;
+            {
+                kobalt::EngineDocument changed(kobalt::test::readerFonts());
+                opened(changed, fingerprint, policy, justified);
+                require(changed.openedFromCache()
+                                && changed.resourceStats()["model_layout_reused"] == false
+                                && changed.saveDocumentCache(),
+                        "Justification switch did not rebuild the cached pages");
+            }
+            kobalt::EngineDocument same(kobalt::test::readerFonts());
+            opened(same, fingerprint, policy, justified);
+            require(same.resourceStats()["model_layout_reused"] == true,
+                    "Unchanged justification rebuilt the cached pages");
+        }
         // A different typography reuses the parsed book but lays it out again.
         const auto larger =
                 kobalt::qt::object({ { "text_alignment", "left" }, { "font_pixels", 44 } });

@@ -587,10 +587,15 @@ void DesktopTests::fineTypography()
         QVERIFY(fixture.press("settingsSystem"));
         QVERIFY(revealNitpick(fixture, "settingsFineTypography"));
         QVERIFY(fixture.press("settingsFineTypography"));
+        QVERIFY(fixture.press("settingsLegacyJustification"));
         QCOMPARE(qobject_cast<QCheckBox *>(fixture.widget("settingsFineTypography"))->isChecked(),
                  on);
         QVERIFY(fixture.press("settingsClose"));
         QTRY_VERIFY(!fixture.visible("settingsPanel"));
+        QTRY_COMPARE(storage::readJson(fixture.paths.preferences())
+                             .value("legacy_justification")
+                             .toBool(),
+                     on);
         QTRY_COMPARE(storage::readJson(fixture.paths.preferences())
                              .value(appearance::fineTypographyKey)
                              .toBool(),

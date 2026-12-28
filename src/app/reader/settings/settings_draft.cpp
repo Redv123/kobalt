@@ -224,6 +224,7 @@ appearance::Patch SettingsDraft::bookPatch(const QJsonObject &preferences,
     settings["default_font_face"] = defaultFace.isEmpty() ? QString(defaultFontFace) : defaultFace;
     for (const auto *key : appearance::fallbackFontKeys)
         settings[key] = preferences.value(key).toString();
+    settings["legacy_justification"] = preferences.value("legacy_justification").toBool();
     settings["dark_mode"] = darkOption.checked();
     settings["hide_nonlinear_fragments"] = hideNonlinearOption.checked();
     settings["inpage_footnotes"] = inpageFootnotesOption.checked();

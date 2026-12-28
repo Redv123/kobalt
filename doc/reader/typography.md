@@ -5,6 +5,7 @@ New books start with the text style of the last book read.
 - Settings > Defaults > Text for new books can choose the book defaults or a text preset instead. Margins apply globally regardless of that choice.
 - Without an inherited style, new books use the default reading font, initially Libron, at 11 pt, 150% line spacing, left alignment, 48 side margin units, 21 top/bottom margin units and hyphenation off.
 - Left alignment and justification preserve publisher-centered text, headings and illustrations. Auto keeps all publisher alignment and is the last option in the alignment control.
+- With hyphenation off, Blaze balances the spacing across lines of ordinary justified prose. It can move a word to the next line while keeping the same number of lines. Text beside floats, mixed writing directions and long paragraphs beyond the [search limits](../../src/engine/blaze/UPSTREAM.md#paragraph-breaks-for-justified-prose) keep the usual line breaks. Enable **Use legacy justification** under System > Nitpicks > Typography to fit one line at a time in all books.
 - Text size ranges from 6 to 48 pt.
   - Dragging snaps to evenly spaced marks at 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40 and 48 pt.
   - The plus and minus buttons change size by half a point when the current size is below 32 pt, and by one point at 32 pt or above. One-point steps preserve half-point offsets in existing books.

@@ -19,7 +19,7 @@ struct Layout
 
 // With no node the formatter must compute each break in the general loop.
 // Compare that path with the same text and the document's break table.
-static void checkParagraphCopy()
+static void checkParagraphCopy(int alignment)
 {
     auto font = fontMan->GetFont(28, 400, false, css_ff_serif, lString8("Libron"));
     require(!font.isNull(), "Missing paragraph font");
@@ -42,7 +42,7 @@ static void checkParagraphCopy()
                 if (light)
                     block->requestLightFormatting();
                 block->setStrut(font->getHeight(), font->getBaseline());
-                const auto flags = LTEXT_ALIGN_WIDTH | (block == &plain ? LTEXT_FLAG_OWNTEXT : 0);
+                const auto flags = alignment | (block == &plain ? LTEXT_FLAG_OWNTEXT : 0);
                 block->AddSourceLine(text, 0, 0, 0, font.get(), language, flags, 42, 0, 0,
                                      block == &plain ? node : nullptr);
                 // A second source bypasses the paragraph cache. Exercise a
@@ -53,9 +53,10 @@ static void checkParagraphCopy()
                                          block == &plain ? node : nullptr);
             }
             // At 28 px, reducing the width of one space by 1% rounds down
-            // to zero. This exercises the general line scan at the same widths.
+            // to zero. Compare greedy scans on left-aligned text. Justified
+            // text needs the same paragraph policy with and without a break table.
             plain.setMinSpaceCondensingPercent(100);
-            reference.setMinSpaceCondensingPercent(99);
+            reference.setMinSpaceCondensingPercent(alignment == LTEXT_ALIGN_LEFT ? 99 : 100);
             for (int width : { 74, 148, 149, 230, 49, 148 }) {
                 plain.Format(width, 640);
                 reference.Format(width, 640);
@@ -76,6 +77,78 @@ static void checkParagraphCopy()
                 }
             }
         }
+    }
+}
+
+// A loose third line can be improved by changing both preceding breaks.
+static void checkJustifiedParagraph()
+{
+    const lString32 prose(U"The old man took a seat by the window and watched the last of the "
+                          U"travellers disappear into the evening mist beyond the trees.");
+    auto font = fontMan->GetFont(32, 400, false, css_ff_serif, lString8("Libron"));
+    require(!font.isNull(), "Missing justification font");
+    auto *language = TextLangMan::getTextLangCfg(lString32(U"en"), true);
+    ldomDocument document;
+    const auto starts = [&](const lString32 &text, int width, int alignment, bool light,
+                            bool cached, int indent = 0) {
+        LFormattedText block;
+        if (light)
+            block.requestLightFormatting();
+        block.setStrut(font->getHeight(), font->getBaseline());
+        block.setMinSpaceCondensingPercent(100);
+        auto *node = cached ? document.getRootNode()->insertChildText(text) : nullptr;
+        block.AddSourceLine(text.c_str(), text.length(), 0, 0, font.get(), language,
+                            alignment | (cached ? LTEXT_FLAG_OWNTEXT : 0), 48, 0, indent, node);
+        block.Format(width, 1136);
+        QVector<int> result;
+        for (int i = 0; i < block.GetLineCount(); ++i) {
+            const auto *line = block.GetLineInfo(i);
+            require(line->word_count > 0, "Empty justified line");
+            result.append(line->words[0].t.start);
+        }
+        return result;
+    };
+    const auto greedy = starts(prose, 560, LTEXT_ALIGN_LEFT, false, false);
+    const auto planned = starts(prose, 560, LTEXT_ALIGN_WIDTH, false, false);
+    require(greedy == QVector<int>({ 0, 31, 66, 96 }) && planned == QVector<int>({ 0, 27, 59, 96 }),
+            "Justification did not balance the first three lines");
+    for (bool light : { false, true }) {
+        for (bool cached : { false, true }) {
+            require(starts(prose, 560, LTEXT_ALIGN_WIDTH, light, cached) == planned,
+                    "Paragraph plan changed with break table or light formatting");
+            auto indented =
+                    starts(lString32(U" ") + prose + U" ", 560, LTEXT_ALIGN_WIDTH, light, cached);
+            require(indented.size() == planned.size(), "Collapsed spaces changed line count");
+            for (int i = 1; i < planned.size(); ++i)
+                require(indented[i] == planned[i] + 1,
+                        "Collapsed spaces disabled balancing or lost source offsets");
+            for (int indent : { -32, 0, 32 }) {
+                for (int width : { 250, 440, 520, 600 }) {
+                    const auto lines =
+                            starts(prose, width, LTEXT_ALIGN_WIDTH, light, cached, indent);
+                    const auto left = starts(prose, width, LTEXT_ALIGN_LEFT, false, false, indent);
+                    const auto full = starts(prose, width, LTEXT_ALIGN_WIDTH, false, false, indent);
+                    require(lines.size() == left.size() && lines == full,
+                            "Paragraph plan changed line count or source offsets");
+                }
+            }
+        }
+    }
+    // Cross each limit independently. The prefix has different greedy
+    // and planned starts, so falling back only at the end is detectable.
+    lString32 manyWords(prose), manyLines(prose), large(prose);
+    for (int i = 0; i < 250; ++i)
+        manyWords << U" a";
+    for (int i = 0; i < 90; ++i)
+        manyLines << U" WWWWWWWWWW";
+    for (int i = 0; i < 115; ++i)
+        large << U" iiiiiiiiiiiiiiiii";
+    for (const auto &text :
+         { manyWords, manyLines, large, prose + U" soft\u00adhyphen", prose + U" non\u00a0breaking",
+           prose + lString32().append(90, U'W') }) {
+        require(starts(text, 560, LTEXT_ALIGN_WIDTH, false, false)
+                        == starts(text, 560, LTEXT_ALIGN_LEFT, false, false),
+                "Unsupported paragraph did not fall back to ordinary wrapping");
     }
 }
 
@@ -153,6 +226,38 @@ static void open(kobalt::EngineDocument &model, const QByteArray &content, QSize
                     resources, sizes, size,
                     kobalt::qt::object({ { "margin_pixels", 0 }, { "font_pixels", 32 } }), &error),
             qPrintable(error));
+}
+
+static void checkJustificationSwitch()
+{
+    kobalt::EngineDocument model(kobalt::test::readerFonts());
+    model.setUserStyleSheet("p { -cr-only-if: -full-featured; font-size: 2em !important; }");
+    open(model,
+         "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>"
+         "html,body,p{margin:0;padding:0;text-indent:0;text-align:justify;hyphens:none}"
+         "</style></head><body><p lang='en'>The old man took a seat by the window and watched "
+         "the last of the travellers disappear into the evening mist beyond the trees.</p>"
+         "</body></html>",
+         QSize(560, 480));
+    const auto apply = [&](bool legacy) {
+        require(model.applyAppearance(kobalt::appearance::Patch(
+                        { { "text_alignment", "justify" }, { "legacy_justification", legacy } })),
+                "Could not switch justification");
+        return model.image(0);
+    };
+    const auto balanced = apply(false);
+    const auto greedy = apply(true);
+    require(!balanced.isNull() && !greedy.isNull() && balanced != greedy
+                    && apply(false) == balanced,
+            "Switching justification did not replace and restore the page");
+    // On left-aligned text, even a stylesheet conditional on the engine's
+    // capabilities should see the same renderer in both modes.
+    require(model.applyAppearance(kobalt::appearance::Patch({ { "text_alignment", "left" } })),
+            "Could not switch to left alignment");
+    const auto left = model.image(0);
+    require(model.applyAppearance(kobalt::appearance::Patch({ { "legacy_justification", true } }))
+                    && model.image(0) == left,
+            "Legacy justification changed CSS capabilities");
 }
 
 // A reflow reuses the break decisions of the earlier layout. Its lines must
@@ -259,7 +364,10 @@ static Layout render(const QByteArray &mode)
     if (mode == "strict") {
         checkReflowReusesBreaks();
         checkParagraphBreaks();
-        checkParagraphCopy();
+        checkParagraphCopy(LTEXT_ALIGN_LEFT);
+        checkParagraphCopy(LTEXT_ALIGN_WIDTH);
+        checkJustifiedParagraph();
+        checkJustificationSwitch();
     }
     QVector<kobalt::SearchHit> hits;
     for (int page = 0; page < model.pages(); ++page)
