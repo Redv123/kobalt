@@ -12,7 +12,6 @@
 #include "app/reader/settings/dialogs/swipe_limits_dialog.h"
 #include "app/reader/settings/dialogs/tap_zones_dialog.h"
 #include "app/reader/settings/sleep_gallery.h"
-#include "app/reader/settings/styling_samples.h"
 #include "engine/interface_fonts.h"
 #include "reading/appearance_settings.h"
 #include "settings/session_timeout.h"
@@ -91,13 +90,11 @@ LibrarySettings::LibrarySettings(LibraryView &library, ReaderHostServices servic
         panel->systemPage.setShowKobaltLibrary(host.integrations.showKobaltLibrary());
     bind(options);
     // The justification sample uses a fixed passage and needs no open book.
-    auto *samples = new StylingSamples;
-    samples->setParent(panel);
-    panel->stylingRequested = [this, samples, inputs](StylingPage::Feature feature) {
+    panel->stylingRequested = [this, inputs](StylingPage::Feature feature) {
         if (feature == StylingPage::Feature::Justification)
-            samples->showJustification(*panel, inputs, draft.darkOption.checked());
+            stylingSamples.showJustification(*panel, inputs, draft.darkOption.checked());
     };
-    panel->stylingHidden = [samples] { samples->cancel(); };
+    panel->stylingHidden = [this] { stylingSamples.cancel(); };
     original = draft.preferencesForSave(*panel, preferences, host.display, {});
 }
 
@@ -138,6 +135,8 @@ void LibrarySettings::previewTheme()
     previewIconColor();
     setProperty(ui::softerDividersProperty, draft.softerDividersOption.checked());
     applyLibraryPalette(this, dark);
+    stylingSamples.cancel();
+    panel->invalidateStylingSamples();
 }
 
 void LibrarySettings::fit()

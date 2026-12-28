@@ -1501,6 +1501,24 @@ void DesktopTests::librarySettings()
     QTRY_COMPARE(sample->grab().toImage(), classic);
     click("settingsJustificationClose");
     click("settingsDisplay");
+    click("settingsDarkMode");
+    QTRY_VERIFY(ui::darkTheme(view->findChild<QWidget *>("settingsPanel")));
+    click("settingsStyling");
+    click("settingsJustification");
+    sample = view->findChild<QWidget *>("settingsStylingPreview");
+    QVERIFY(sample);
+    QTRY_VERIFY_WITH_TIMEOUT(sample->property("sample_ready").toBool(), 10000);
+    // Check the paper inside the sample, independent of the surrounding sheet.
+    const auto paper = [](const QImage &image) {
+        const auto center = image.rect().center();
+        return qGray(image.copy(QRect(center, QSize(32, 32)))
+                             .scaled(1, 1, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                             .pixel(0, 0));
+    };
+    QVERIFY(paper(classic) > 127 && paper(sample->grab().toImage()) < 128);
+    click("settingsJustificationClose");
+    click("settingsDisplay");
+    click("settingsDarkMode");
     click("settingsColumnsSettings");
     QVERIFY(start->dismissModal());
     QVERIFY(view->findChild<QWidget *>("settingsPanel")->isVisible());
