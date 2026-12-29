@@ -54,7 +54,7 @@ QFont mono(qreal pixels, qreal spacingEm);
 QFont sans(qreal pixels);
 QFont serif(qreal pixels, bool italic = false);
 // ui::initializeInterfaceFonts() registers both Jost faces.
-QFont jost(qreal pixels, bool bold = false);
+QFont jost(qreal pixels);
 QFont body(const QString &family, qreal pixels);
 
 void text(QPainter &painter, const QFont &font, const QColor &color, const QRectF &area,

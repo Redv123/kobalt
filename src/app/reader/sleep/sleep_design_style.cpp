@@ -43,11 +43,11 @@ QFont serif(qreal pixels, bool italic)
     return ui::brandFont(qMax(1, qRound(pixels)), italic);
 }
 
-QFont jost(qreal pixels, bool bold)
+QFont jost(qreal pixels)
 {
     QFont font(QStringLiteral("NV Jost"));
     font.setPixelSize(qMax(1, qRound(pixels)));
-    font.setBold(bold);
+    font.setBold(false);
     return font;
 }
 
