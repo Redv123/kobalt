@@ -1329,13 +1329,6 @@
 "settings.reverse_swipe_direction_hint" = "Applies when page swipes are enabled. Does not change taps or buttons.";
 "settings.navigation_menu_hint" = "Open the menu from the middle of the page or tap the title.";
 "settings.sleep_overlay_description" = "Dims the page and draws your PNG below the sleep indicator. Add transparent PNGs to .adds/kobalt/screensaver or .adds/screensaver.";
-"settings.sleep_tile" = "Sleep indicator";
-"settings.sleep_tile_none" = "None";
-"settings.sleep_tile_none_description" = "Shows the sleep image without a status indicator.";
-"settings.sleep_tile_card" = "Card";
-"settings.sleep_tile_card_description" = "A card in the lower-left corner.";
-"settings.sleep_tile_bookmark" = "Bookmark";
-"settings.sleep_tile_bookmark_description" = "A ribbon that hangs from the top edge and shows the percentage read.";
 "sleep.sleeping" = "Sleeping";
 "sleep.powered_off" = "Powered off";
 "sleep.charging" = "Charging";
