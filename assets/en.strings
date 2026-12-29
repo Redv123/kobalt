@@ -512,7 +512,6 @@
 "about.update_wifi_failed" = "Couldn't connect to Wi-Fi. Connect to a network and check again.";
 "about.update_failed" = "Couldn't check for updates. Please try again.";
 "about.install_update" = "Install %1";
-"about.install_restart" = "Install %1 and restart";
 "about.made_with" = "Made with";
 "about.by_author" = "by Nico Verbruggen";
 /* Arguments: %1, %2 */
