@@ -26,8 +26,8 @@ inline constexpr Px row{ 16 }, section{ 24 }, gutter{ 48 };
 }
 
 namespace text {
-inline constexpr TextPx small{ 32 }, secondary{ 30 }, explanation{ 32 }, body{ 36 };
-inline constexpr TextPx choice{ 36 }, heading{ 36 }, opening{ 40 }, pageHeading{ 48 };
+inline constexpr TextPx small{ 32 }, secondary{ 30 }, body{ 36 };
+inline constexpr TextPx choice{ 36 }, heading{ 36 }, pageHeading{ 48 };
 } // namespace text
 
 namespace control {
