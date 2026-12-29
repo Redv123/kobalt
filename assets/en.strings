@@ -2034,8 +2034,6 @@
 "settings.inpage_footnotes" = "Footnotes below the text";
 "settings.inpage_footnotes_description" = "Shows footnotes at the bottom of the page, spilling long notes onto the next page. Tapping a footnote reference still opens the popup as usual.";
 "settings.hide_nonlinear_fragments_description" = "Skip non-linear sections when turning pages. Links, Chapters and page numbers can still open them.";
-"settings.inherit_header_footer" = "Inherit header and footer from the last book";
-"settings.inherit_header_footer_description" = "New books copy the header and footer settings from the last book you opened, without changing books that already have their own settings.";
 
 
 "settings.minimal_annotation_mode" = "Minimal annotation mode";
