@@ -262,6 +262,23 @@ int main(int argc, char **argv)
             "Mathematical symbols fell through to a text or CJK font");
     require(shapedPixels(primary, lString32(U"漢")) == shapedPixels(cjk, lString32(U"漢")),
             "CJK text lost its covering fallback font");
+    const auto semibold =
+            fontMan->GetFont(64, 600, false, css_ff_serif, lString8("Instrument Serif"));
+    const auto bold = fontMan->GetFont(64, 700, false, css_ff_serif, lString8("Instrument Serif"));
+    require(!semibold.isNull() && !bold.isNull(), "Cannot create weighted fallback fixtures");
+    const lString32 markers(U"庚蒙側");
+    require(shapedPixels(semibold, markers) == shapedPixels(primary, markers)
+                    && shapedPixels(bold, markers) != shapedPixels(primary, markers),
+            "Bundled CJK fallback must add strokes only from bold onwards");
+    require(shapedPixels(semibold, lString32(U"ABC")) != shapedPixels(primary, lString32(U"ABC")),
+            "The CJK weight rule changed synthetic Latin semibold");
+    const auto cjkSemibold =
+            fontMan->GetFont(64, 600, false, css_ff_serif, lString8("Noto Serif CJK SC"));
+    const lString32 arabicWord(U"العربية");
+    require(!cjkSemibold.isNull()
+                    && shapedPixels(cjkSemibold, arabicWord) == shapedPixels(semibold, arabicWord)
+                    && shapedPixels(cjkSemibold, arabicWord) != shapedPixels(primary, arabicWord),
+            "A CJK reading font lost the requested weight for Arabic fallback");
     const auto emoji = fontMan->GetFont(64, 400, false, css_ff_serif, lString8("Noto Emoji"));
     for (const lString32 &text :
          { lString32(U"\U0001F600"), lString32(U"\U0001F468\u200D\U0001F469\u200D\U0001F467"),

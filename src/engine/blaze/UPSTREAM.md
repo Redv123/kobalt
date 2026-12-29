@@ -760,6 +760,16 @@ Blaze keeps the original family list across inheritance. Generic family mappings
 
 **Upstream:** Kobalt reader policy. The previous synthetic thinning was reproduced in Blaze.
 
+### Synthetic bold for static fonts
+
+**Summary:** a host can set the minimum weight for synthetic bold when it registers a static face.
+
+Kobalt sets this minimum to 700 for its bundled Noto Serif CJK Regular faces. At 600 the added strokes closed gaps in dense characters. Blaze first matches the requested weight against the available faces. Between the design weight and the minimum, it keeps the original outlines and metrics. It retains the requested weight for fallback fonts. The setting does not affect lighter requests or other faces.
+
+**Code:** `RegisterStaticFontFace` and `loadAndCache` in [lvfntman.cpp](crengine/src/lvfntman.cpp).
+
+**Upstream:** Kobalt reader policy. Reproduced the extra strokes in Blaze with vertical Chinese text. By inspection, upstream applies synthesis to static faces without a per-face threshold.
+
 ### Optionally leave out pages of only margin or padding
 
 **Summary:** when a keep-together group is taller than a page, a margin or bottom padding that does not fit at the bottom of a page can fill the next page alone.

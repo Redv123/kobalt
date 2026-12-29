@@ -1810,6 +1810,7 @@ protected:
     LVFontRef      _DecimalListItemFont;
     LVFontRef      _BulletListItemFont;
     int            _synth_weight; // fake/synthesized weight
+    int            _unsynthesized_weight = 0; // Blaze: requested weight retained for fallback
     FT_Pos         _synth_weight_strength; // for emboldening with FT_Outline_Embolden()
     FT_Pos         _synth_weight_half_strength;
     int            _features; // requested OpenType features bitmap
@@ -2100,8 +2101,13 @@ public:
         return _BulletListItemFont;
     }
 
+    // Blaze: the next face in the fallback chain may have the requested
+    // weight even when we keep this face's regular outlines.
+    void keepRequestedWeight(int weight) { _unsynthesized_weight = weight; }
+
     /// returns font weight
     int getWeight() const override {
+        if (_unsynthesized_weight) return _unsynthesized_weight;
         if (_synth_weight > 0) return _synth_weight;
         if (_variations.wght_set) return (int)_variations.wght;
         return _weight;
@@ -7119,6 +7125,7 @@ struct LVFontFace {
     bool               has_emojis;
     bool               has_ot_math;
     bool               has_small_caps;
+    int                synth_bold_from = 0; // Blaze: minimum weight for synthetic bold on this static face
     int                documentId;   // -1 for global fonts
     // Sorted set of DocFragment indices that may use this face.
     // Empty = no restriction (all DocFragments, or document-scoped).
@@ -9228,7 +9235,11 @@ public:
         font->setKerningMode(GetKerningMode());
         font->setFaceName(face.typeface);
 
-        if (needsSynthWeight) {
+        // Blaze: only suppress synthesis on the selected static face. Keep
+        // the requested weight in the instance key and for missing glyphs.
+        if (weight < face.synth_bold_from && weight > loadWeight) {
+            font->keepRequestedWeight(weight);
+        } else if (needsSynthWeight) {
         #ifdef USE_FT_EMBOLDEN
             font->setSynthWeight(weight < 200 ? 200 : weight);
         #else
@@ -9673,7 +9684,7 @@ public:
     // could be factorized between them.)
     // Blaze: register one face of a font file under a given family, weight and style. Upstream has no such call.
     bool RegisterStaticFontFace(lString8 name, int index, lString8 family,
-                                       int weight, bool italic) override
+                                int weight, bool italic, int synthBoldFrom) override
     {
         FONT_MAN_GUARD
         if (name.empty() || family.empty() || index < 0)
@@ -9684,6 +9695,7 @@ public:
         face.typeface = family;
         face.css_family = css_ff_sans_serif;
         face.is_italic = italic;
+        face.synth_bold_from = synthBoldFrom;
         face.setAxisInfo(LVFONT_TAG_WGHT, weight, weight);
         face.setAxisInfo(LVFONT_TAG_ITAL, italic ? 1.0f : 0.0f, italic ? 1.0f : 0.0f);
         face.setAxisInfo(LVFONT_TAG_WDTH, 100.0f, 100.0f);
