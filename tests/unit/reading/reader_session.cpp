@@ -3215,6 +3215,7 @@ int run(int argc, char **argv)
                     opened.quit();
             };
             opened.exec();
+            metadata.updated = {};
             AnnotationPageEdges live;
             metadata.annotationPageEdges([&](AnnotationPageEdges edges) {
                 live = edges;
@@ -3223,6 +3224,15 @@ int run(int argc, char **argv)
             opened.exec();
             require(!live.first.rectangles.isEmpty() && !live.last.end.isEmpty(),
                     "Expected selectable text on the displayed page");
+            TextRange selected;
+            metadata.annotationRange(live.first.start, live.first.end, live.last.start,
+                                     live.last.end, [&](TextRange range) {
+                                         selected = std::move(range);
+                                         opened.quit();
+                                     });
+            opened.exec();
+            require(!selected.text.isEmpty(),
+                    "The live selection must resolve before cancellation");
             bool comparisonStale = false;
             metadata.compareNativePosition(live.last.end, [&](PositionComparison comparison) {
                 comparisonStale = comparison.status == PositionComparison::Status::Stale;
@@ -3230,9 +3240,9 @@ int run(int argc, char **argv)
             int emptyReplies = 0;
             metadata.annotationPageEdges(
                     [&](AnnotationPageEdges edges) { emptyReplies += edges.first.text.isEmpty(); });
-            metadata.annotationRange(live.first.start, live.last.end, [&](TextRange range) {
-                emptyReplies += range.text.isEmpty();
-            });
+            metadata.annotationRange(
+                    live.first.start, live.first.end, live.last.start, live.last.end,
+                    [&](TextRange range) { emptyReplies += range.text.isEmpty(); });
             metadata.annotationTokenAt(
                     live.first.rectangles.first().center(),
                     [&](AnnotationToken token) { emptyReplies += token.text.isEmpty(); });

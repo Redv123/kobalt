@@ -1272,12 +1272,6 @@ void ReaderSession::annotationRange(const QString &startTokenStart, const QStrin
                                   std::move(finished), endTokenPolicy, startTokenPolicy);
 }
 
-void ReaderSession::annotationRange(const QString &start, const QString &end,
-                                    std::function<void(TextRange)> finished)
-{
-    markupQueries.annotationRange(start, end, std::move(finished));
-}
-
 void ReaderSession::textRange(const QString &start, const QString &end,
                               std::function<void(TextRange)> finished, bool withContext)
 {

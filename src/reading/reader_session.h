@@ -350,8 +350,6 @@ public:
                          const QString &endTokenStart, const QString &endTokenEnd,
                          std::function<void(TextRange)> finished, bool endTokenPolicy = false,
                          bool startTokenPolicy = false);
-    void annotationRange(const QString &start, const QString &end,
-                         std::function<void(TextRange)> finished);
     // `withContext` also reads the sentence around the range.
     void textRange(const QString &start, const QString &end,
                    std::function<void(TextRange)> finished, bool withContext = false);
@@ -879,8 +877,6 @@ private:
                              const QString &endTokenStart, const QString &endTokenEnd,
                              std::function<void(TextRange)> finished, bool endTokenPolicy,
                              bool startTokenPolicy);
-        void annotationRange(const QString &start, const QString &end,
-                             std::function<void(TextRange)> finished);
         void textRange(const QString &start, const QString &end,
                        std::function<void(TextRange)> finished, bool withContext);
         void imageAt(QPoint point, std::function<void(QImage)> finished, const QString &resource);
