@@ -2,6 +2,8 @@
 
 Label `library`. Build `mac-tests`, then run `ctest --preset mac -L library` from the repository root. `ctest --preset mac -N -L library` lists its tests.
 
+`desktop.libraryMetadataDirection` checks the direction of EPUB metadata in the reader header and the Library book menu. To add the W3C package direction and title order cases, set `KOBALT_W3C_PACKAGE_DIR` to the absolute path of the [March 2023 EPUB test directory](https://github.com/w3c/epub-tests/tree/3296f1c548ba0b252ca12c2c8bccce5de4634c7f/tests). The test copies each book to a temporary profile.
+
 For [Transfer Books](../reader/library.md#transfer-books), use the `libraryTransfer` gallery case. The desktop receiver test uses loopback and temporary storage. The Kobo adapter tests use simulated radio and power events. On hardware check both entry points with Wi-Fi off, on a LAN without internet and after an address change. Leave the QR screen untouched past two minutes and the configured automatic sleep time, then send a batch. Repeat with an upload longer than two minutes. Check the power button, cover, USB handoff during an upload and normal sleep after closing. Verify one public import, a private rescan and the absence of partial books after interruption.
 
 `ui.libraryScanCaption` checks that the scan caption and indicator fit together. An empty grid must wait until the scan finishes before it reports that no books were found. The Kindle smoke test checks the first frame with a fresh profile. On Kindle, open the Library with a book in Documents and check that the first screen skips the empty shelf prompt.

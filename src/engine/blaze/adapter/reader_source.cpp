@@ -1170,8 +1170,8 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
                                     Utf8ToUnicode(lString8(KOBALT_RENDERING_POLICY)));
     document->getProps()->setInt("kobalt.bionic.mode", bionic_ == "bold" ? 1 : 0);
     openingTimes_["model_parse_ms"] = double(phase.restart());
-    // The package language selects hyphenation patterns and line-breaking
-    // rules for text without its own lang attribute.
+    // Keep the package dictionary for untagged text. TextLangMan resolves
+    // shaping, line breaking and quotation marks from the XHTML language.
     if (const auto language = engine_->getLanguage().trim(); !language.empty()) {
         auto properties = LVCreatePropsContainer();
         properties->setString(PROP_TEXTLANG_MAIN_LANG, language);
@@ -2884,13 +2884,10 @@ bool EngineDocument::turnInWindow(int delta)
         return false;
     if (!showSpineItems(qMax(0, item - 1), qMin(count - 1, item + 1)))
         return false;
-    Location start;
-    if (delta > 0) {
-        start.href = items[item];
-        return goTo(positionOf(start));
-    }
+    if (delta > 0)
+        return goTo(positionOf(spineStart(item)));
     // The last page of the spine item before the one that was first.
-    start.href = items[item + 1];
+    const auto start = spineStart(item + 1);
     const int next = pagesOf({ positionOf(start) }).value(0, -1);
     return next > 0 && go(next - 1);
 }
