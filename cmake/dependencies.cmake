@@ -21,9 +21,11 @@ set(kobalt_engine_archives
     "${prefix}/lib/libmd4c-html.a" "${prefix}/lib/libmd4c.a")
 
 function(kobalt_add_native_engine)
-    add_library(kobalt-blaze INTERFACE)
-    target_link_libraries(kobalt-blaze INTERFACE
-        "${CRENGINE_BUILD}/libcrengine.a" ${kobalt_engine_archives} z)
+    # GNU ld needs the raster decoder after the engine, even when publication
+    # also links it. Give CMake the archive's dependency, not just its path.
+    add_library(kobalt-blaze STATIC IMPORTED)
+    set_target_properties(kobalt-blaze PROPERTIES IMPORTED_LOCATION "${CRENGINE_BUILD}/libcrengine.a")
+    target_link_libraries(kobalt-blaze INTERFACE ${kobalt_engine_archives} z)
     # The engine and Qt must keep separate FreeType glyph implementations.
     if(APPLE)
         target_link_options(kobalt-blaze INTERFACE "LINKER:-force_load,${KOBALT_TEST_DEPENDENCIES}/lib/libfreetype.a")
