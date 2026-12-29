@@ -2045,14 +2045,12 @@
 "annotations.tab" = "Annotations";
 "annotations.close" = "Close annotations";
 "annotations.overlap" = "Highlights cannot overlap. Adjust the selection and try again.";
-"annotations.highlight_word" = "Highlight word";
 "annotations.mark_text" = "Mark text";
 "annotations.apply_changes" = "Apply changes";
 "annotations.adjust_selection" = "Adjust selection";
 "annotations.extend_next_page" = "Extend to next page";
 "annotations.end_on_previous_page" = "End selection at previous page";
 "annotations.page_action_failed" = "Could not move the selection to that page.";
-"annotations.end_here" = "Highlight to here";
 "annotations.export" = "Export all annotations";
 "annotations.more" = "More annotation actions";
 "annotations.export_markdown" = "Export as Markdown…";
@@ -2077,7 +2075,6 @@
 /* Arguments: %1 */
 "annotations.export_saved" = "Annotations exported to %1";
 "annotations.cancel_selection" = "Clear selection";
-"annotations.stop" = "Stop highlighting";
 "annotations.empty" = "No annotations yet";
 "annotations.loading" = "Finding pages…";
 "annotations.load_failed" = "Couldn't load your annotations. Editing is turned off. Reopen this book to try again.";
@@ -2092,7 +2089,6 @@
 "annotations.remove_prompt" = "Delete this highlight?";
 "annotations.remove_noted_prompt" = "Delete this highlight and its note?";
 "annotations.remove_detail" = "The saved passage will be removed from this book.";
-"annotations.dismiss" = "Dismiss";
 "annotations.previous_matches" = "Previous highlights";
 "annotations.next_matches" = "Next highlights";
 "annotations.save_then_edit" = "Save selection and edit highlight";
