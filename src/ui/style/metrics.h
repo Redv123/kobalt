@@ -155,13 +155,10 @@ inline constexpr Px providersGap{ 14 };
 } // namespace about
 
 namespace navigation {
-inline constexpr Px headingTop{ 20 }, headingSide{ 224 }, height{ control::stepSize };
-inline constexpr Px backLeft{ 16 }, backWidth{ 192 };
+inline constexpr Px headingTop{ 20 }, height{ control::stepSize };
+inline constexpr Px backLeft{ 16 };
 inline constexpr Px arrowLeft{ 8 }, arrowSize{ 48 };
 inline constexpr Px labelLeft{ 64 }, labelRight{ 8 };
-inline constexpr Px margin{ spacing::gutter }, compactMargin{ control::border },
-        buttonWidth{ control::stepSize }, compactButtonWidth{ control::stepSize };
-inline constexpr Px bottom{ 88 }, compactBottom{ 80 };
 } // namespace navigation
 
 namespace choices {
