@@ -66,6 +66,8 @@ void bookmarkLayoutKeyInputs(const QJsonObject &state, int pages, QSize area)
 {
     BookmarkLayoutKeyCache cache;
     auto frame = state;
+    // Start with a whole-book key even when the input is a chapter frame.
+    frame.remove("book_fraction");
     const auto key = [&] {
         const auto result = cache.key(pages, frame, area);
         require(result == bookmarkLayoutKey(pages, frame, area),
@@ -551,11 +553,14 @@ int main(int argc, char **argv)
     // Run inside the event loop, so quitting stops the engine worker as the
     // application does.
     qt::later(0, &app, [&] {
+        const auto requested = renderingMode::effective(renderingMode::Mode::Hybrid);
         bookmarkAcrossSliceSwitch();
         bookmarkAfterPreparation();
         bookmarkTextLimits();
         if (sqlite)
             twoColumnAnnotationPages();
+        // The fixtures above select their own modes. Restore the mode chosen by CTest.
+        renderingMode::setOverride(-1);
         auto owned =
                 std::make_unique<ReaderSession>(test::readerFonts(), test::readerPlaceholder());
         auto &model = *owned;
@@ -573,6 +578,11 @@ int main(int argc, char **argv)
                        ready = true;
                    });
         waitUntil([&] { return ready && !model.busy(); });
+        require(model.state().contains("book_fraction")
+                                == (requested != renderingMode::Mode::Accurate)
+                        && renderingMode::countsInBackground()
+                                == (requested == renderingMode::Mode::Hybrid),
+                "Bookmark session did not open in the requested rendering mode");
         // Use the largest supported size so the later reflow can merge bookmarks.
         require(model.style(maximumFontPixels(), 120),
                 "Cannot set the initial bookmark fixture size");
@@ -973,7 +983,10 @@ int main(int argc, char **argv)
         // the merge waits for the engine must not stop the others merging.
         require(session->remove(session->bookmarks().first().localId),
                 "Cannot clear the earlier bookmark");
-        const int first = model.pages() / 2;
+        // The middle of the opening slice fits on page zero after reflow.
+        // Use the last five pages of that slice to keep page zero free for the add.
+        const int first =
+                model.state().contains("book_fraction") ? model.pages() - 5 : model.pages() / 2;
         for (int page = first; page < first + 5; ++page) {
             require(model.go(page), "Cannot turn to a bookmark page");
             waitUntil([&] { return !model.busy(); });
