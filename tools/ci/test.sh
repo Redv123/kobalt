@@ -142,7 +142,7 @@ for target in qt5 qt6; do
     for channel in release interim; do
         if [[ $channel == release ]]; then ref=refs/tags/v1.0-beta.6; expected=OFF
         else ref=refs/heads/develop; expected=ON; fi
-        KOBALT_DOCKER_CPUS=2 JOBS=3 GITHUB_REF=$ref KOBALT_RELEASE_VERSION=v1.0-beta.6 PATH="$scratch/ci-bin:$PATH" \
+        KOBALT_BUILD_BACKEND=container KOBALT_DOCKER_CPUS=2 JOBS=3 GITHUB_REF=$ref KOBALT_RELEASE_VERSION=v1.0-beta.6 PATH="$scratch/ci-bin:$PATH" \
             bash "$scratch/ci/tools/ci/build.sh" "$target"
         [[ $(cat "$scratch/ci/build/release/Kobalt-$target.zip") == "$expected" ]]
         jq -e '.buildNumber == 42001' "$scratch/ci/build/release/build-$target.json" >/dev/null
@@ -171,6 +171,13 @@ SH
 done
 jq -e '.armhfSdk == "fixture-pocketbook-armhf" and .sdk == "fixture-pocketbook"' "$scratch/ci/build/release/build-pocketbook.json" >/dev/null
 (cd "$scratch/ci/build/release" && shasum -a 256 -c Kobalt-kindle-universal.zip.sha256)
+# RC2's temporary diagnostic name is for reading the release, never writing.
+ln -s Kobalt-nickel-qt5.zip "$scratch/Kobalt-nickel-qt5-diagnostic.zip"
+if (cd "$scratch" && KOBALT_NATIVE_KOBO_DIAGNOSTICS=OFF cmake -DOUTPUT="$scratch/Kobalt-nickel-qt5-diagnostic.zip" \
+    -P "$root/cmake/kobo/package.cmake") > "$scratch/alias.log" 2>&1; then
+    echo 'Accepted a diagnostic write through the release alias' >&2; exit 1
+fi
+grep -q 'Cannot write a native release through a ZIP alias' "$scratch/alias.log"
 # The ABI jobs transfer the install tree and compiled build identity. Exercise
 # both sides through the public wrapper, including a stale runtime rejection.
 (
@@ -225,13 +232,30 @@ set -eu
 if [[ $2 == qt* ]]; then
     [[ $FIXTURE_OTA == "$PWD KOBALT_UPDATE_API_URL ON" ]]
     [[ $CMAKE_C_COMPILER_LAUNCHER == "$PWD/build/ci-bin/ccache" && $CMAKE_CXX_COMPILER_LAUNCHER == "$CMAKE_C_COMPILER_LAUNCHER" ]]
+    mode=$KOBALT_NATIVE_KOBO_DIAGNOSTICS
     if [[ $1 == test ]]; then
         [[ ${FAIL_ADAPTER:-0} == 0 ]] || exit 17
         mkdir -p "$KOBUILD_BUILD_ROOT/tests/$2"
-        touch "$KOBUILD_BUILD_ROOT/tests/$2/tested"
+        echo "$mode" > "$KOBUILD_BUILD_ROOT/tests/$2/tested"
     else
-        [[ $1 == build && -f $KOBUILD_BUILD_ROOT/$2/tested ]]
-        echo tested > "$KOBUILD_BUILD_ROOT/$2/Kobalt-nickel-$2-diagnostic.zip"
+        cd "$KOBUILD_BUILD_ROOT/$2"
+        [[ $1 == build && $(cat tested) == "$mode" ]]
+        rm tested
+        diagnostic="Kobalt-nickel-$2-diagnostic.zip"
+        archive=$diagnostic
+        if [[ $mode == OFF ]]; then
+            archive="Kobalt-nickel-$2.zip"
+            [[ $(readlink "$diagnostic") == "$archive" ]]
+        fi
+        if [[ ${WRONG_OUTPUT:-0} == 1 ]]; then
+            rm "$diagnostic"
+            echo wrong > "$diagnostic"
+            exit 0
+        fi
+        echo "$2 $mode" > "$archive"
+        # Both RC2 package inspectors open this name, even for releases.
+        [[ $(cat "$diagnostic") == "$2 $mode" ]]
+        [[ ${FAIL_INSPECTION:-0} == 0 ]] || exit 18
     fi
     exit 0
 fi
@@ -253,9 +277,32 @@ SH
     fi
     export KOBALT_PLATFORM_CCACHE=1
     for target in qt5 qt6; do
-        GITHUB_REF=refs/heads/develop bash tools/ci/build.sh "$target"
-        [[ $(cat "build/release/Kobalt-$target.zip") == tested ]]
-        jq -e '.sdk == "native-sdk"' "build/release/build-$target.json" >/dev/null
+        for ref in heads/develop heads/main tags/v1.0-nightly.1 tags/v1.0-interim.2 tags/v1.0-beta.6 tags/v1.0-RC.1 tags/v1.0; do
+            version=${ref#tags/}
+            case $ref in
+                heads/*) expected=ON; version=v1.0-beta.6 ;;
+                *-nightly.*|*-interim.*) expected=ON ;;
+                *) expected=OFF ;;
+            esac
+            GITHUB_REF=refs/$ref KOBALT_RELEASE_VERSION=$version bash tools/ci/build.sh "$target"
+            zip="build/release/Kobalt-$target.zip"
+            [[ $(cat "$zip") == "$target $expected" ]]
+            jq -e --arg sha "$(shasum -a 256 "$zip" | awk '{print $1}')" --arg target "$target" --arg version "$version" \
+                '.sdk == "native-sdk" and .target == $target and .version == $version and .buildNumber == 42001 and .sha256 == $sha' \
+                "build/release/build-$target.json" >/dev/null
+        done
+        release="build/kobuild/release/tests/$target"
+        [[ ! -L $release/Kobalt-nickel-$target-diagnostic.zip ]]
+        # The previous successful release left a valid ZIP in the same tree.
+        if WRONG_OUTPUT=1 GITHUB_REF=refs/tags/v1.0-beta.6 bash tools/ci/build.sh "$target"; then
+            echo 'Accepted a stale release ZIP after a diagnostic-only build' >&2; exit 1
+        fi
+        if FAIL_INSPECTION=1 GITHUB_REF=refs/tags/v1.0-beta.6 bash tools/ci/build.sh "$target"; then
+            echo 'A failed SDK inspection did not block packaging' >&2; exit 1
+        else
+            [[ $? == 18 ]]
+        fi
+        [[ ! -L $release/Kobalt-nickel-$target-diagnostic.zip ]]
     done
     # A restored table skips the Linux SDK pull and the font generator.
     mkdir -p build/font-metadata
@@ -266,8 +313,9 @@ SH
     if FAIL_ADAPTER=1 GITHUB_REF=refs/heads/develop bash tools/ci/build.sh qt5; then
         echo 'A failed adapter test did not block packaging' >&2; exit 1
     fi
-    GITHUB_REF=refs/tags/v1.0-beta.6 bash tools/ci/build.sh qt5
-    jq -e '.sdk == "fixture-qt5"' build/release/build-qt5.json >/dev/null
+    if FAIL_ADAPTER=1 GITHUB_REF=refs/tags/v1.0-beta.6 bash tools/ci/build.sh qt6; then
+        echo 'A failed release adapter test did not block packaging' >&2; exit 1
+    fi
 )
 env -u JOBS -u KOBALT_DOCKER_CPUS GITHUB_REF=refs/heads/develop KOBALT_RELEASE_VERSION=v1.0-beta.6 PATH="$scratch/ci-bin:$PATH" \
     bash "$scratch/ci/tools/ci/build.sh" qt6

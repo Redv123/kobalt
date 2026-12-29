@@ -77,6 +77,23 @@ lock_kobuild_output() {
     read -r registered <&3 && [[ $registered == registered ]] || { echo 'Cannot lock the native build output' >&2; exit 1; }
 }
 
+# RC2 opens the diagnostic filename for its ELF checks. Give it a temporary
+# link to the package that Kobalt builds and verifies in this output tree.
+build_kobuild_kobo_package() (
+    local target=$1 archive=$2
+    local directory="$KOBUILD_BUILD_ROOT/$target" diagnostic="Kobalt-nickel-$target-diagnostic.zip"
+    if [[ $archive != "$diagnostic" ]]; then
+        local alias="$directory/$diagnostic"
+        mkdir -p "$directory"
+        if [[ ! -L $alias || $(readlink "$alias") != "$archive" ]]; then
+            ln -s "$archive" "$alias"
+        fi
+        trap 'rm -f "$alias"' EXIT
+    fi
+    bash "$KOBUILD_HOME/kobuild" build "$target"
+    [[ -s $directory/$archive && ! -L $directory/$archive ]] || { echo "Missing native Kobo package: $archive" >&2; exit 1; }
+)
+
 # Use one lock for both halves of a universal ZIP. The SDK builds into its
 # own tree so no CMake cache can switch between Clang and a container SDK.
 build_kobuild() {
@@ -122,19 +139,7 @@ build_kobuild() {
             local archive=$3
             package="$target/$archive"
             cmake -DMODE=begin "-DRUN=kobo:$family" "-DDIAGNOSTICS=$diagnostics" -P cmake/validation-record.cmake || true
-            (
-                # Both SDK checks open the diagnostic filename. Point them at
-                # this build's ZIP only for the duration of their checks.
-                local alias="$KOBUILD_BUILD_ROOT/$target/Kobalt-nickel-$target-diagnostic.zip"
-                if [[ $variant == eval || $variant == release ]]; then
-                    mkdir -p "$KOBUILD_BUILD_ROOT/$target"
-                    if [[ ! -L $alias || $(readlink "$alias") != "$archive" ]]; then
-                        ln -s "$archive" "$alias"
-                    fi
-                    trap 'rm -f "$alias"' EXIT
-                fi
-                bash "$KOBUILD_HOME/kobuild" build "$target"
-            )
+            build_kobuild_kobo_package "$target" "$archive"
             ;;
         android)
             id=$android_id

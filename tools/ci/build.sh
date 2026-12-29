@@ -38,7 +38,7 @@ if [[ ${CI:-} == true && ${KOBALT_CI_FONT_CACHE_HIT:-} == true && -s $table ]]; 
 else
     unset KOBALT_CI_FONT_CACHE_HIT
 fi
-if [[ $family != android && $verbose == ON ]] && use_kobuild "$family"; then
+if [[ $family != android ]] && use_kobuild "$family"; then
     export KOBALT_BUILD_BACKEND=native
     image=$(cmake -DPRINT_KOBUILD_ID=ON -P cmake/install-kobuild.cmake)
     out=build/kobuild
@@ -155,6 +155,9 @@ elif [[ $1 == pocketbook ]]; then
     fi
     cp "$package" build/release/
 else
+    suffix=
+    [[ $verbose != ON ]] || suffix=-diagnostic
+    archive="Kobalt-nickel-$1$suffix.zip"
     if [[ $KOBALT_BUILD_BACKEND == container ]]; then
         docker pull "$image"
         directory=build/kobo-$1
@@ -165,14 +168,16 @@ else
         load_build_config "$root" KOBALT_UPDATE_API_URL ON
         # kobuild test appends /tests to the build root. Keep the same Ninja
         # tree for packaging so the ZIP uses the objects we just tested.
-        directory=$out/tests/$1
+        export KOBALT_NATIVE_KOBO_DIAGNOSTICS=$verbose
+        if [[ $verbose == OFF ]]; then KOBUILD_BUILD_ROOT="$KOBUILD_BUILD_ROOT/release"; fi
+        directory=$KOBUILD_BUILD_ROOT/tests/$1
         lock_kobuild_output "tests/$1"
         bash "$KOBUILD_HOME/kobuild" test "$1"
-        KOBUILD_BUILD_ROOT="$KOBUILD_BUILD_ROOT/tests" bash "$KOBUILD_HOME/kobuild" build "$1"
+        # A previous archive must not stand in for a missing build output.
+        rm -f "$directory/$archive"
+        KOBUILD_BUILD_ROOT="$KOBUILD_BUILD_ROOT/tests" build_kobuild_kobo_package "$1" "$archive"
     fi
-    suffix=
-    [[ $verbose != ON ]] || suffix=-diagnostic
-    package="$directory/Kobalt-nickel-$1$suffix.zip"
+    package="$directory/$archive"
     cp "$package" "build/release/Kobalt-$1.zip"
 fi
 jq -n --arg version "$version" --argjson number "$number" --arg target "$1" --arg commit "$(git rev-parse HEAD)" \

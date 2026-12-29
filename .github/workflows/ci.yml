@@ -205,15 +205,10 @@ jobs:
                 'CMakeLists.txt', 'CMakePresets.json', 'cmake/targets/desktop.cmake',
                 'cmake/sdk-image.sh', 'cmake/dependencies.cmake', 'cmake/build-container.sh',
                 'dependencies/**') }}
-      - name: Prepare ARM test runner for diagnostic Kobo builds
-        id: kobo
+      - name: Prepare ARM test runner for Kobo builds
         if: startsWith(matrix.target, 'qt')
-        env:
-          VERSION: ${{ needs.validation.outputs.version }}
         run: |
-          verbose=$(bash tools/ci/diagnostics.sh "$VERSION")
-          echo "diagnostics=$verbose" >> "$GITHUB_OUTPUT"
-          if [[ $verbose == ON ]] && ! command -v qemu-arm; then
+          if ! command -v qemu-arm; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends qemu-user
           fi
@@ -222,14 +217,13 @@ jobs:
         with:
           path: build/dependency-cache
           key: >-
-            deps-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-${{
-              steps.kobo.outputs.diagnostics == 'OFF' && 'container' || 'native' }}-${{
+            deps-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-native-${{
               hashFiles('cmake/dependencies.cmake', 'cmake/install-kobuild.cmake',
                 'cmake/sdk-image.sh', 'dependencies/**', 'CMakePresets.json') }}
       - uses: ./.github/actions/compiler-cache
         with:
           target: ${{ matrix.target }}
-          native: ${{ !startsWith(matrix.target, 'qt') || steps.kobo.outputs.diagnostics == 'ON' }}
+          native: 'true'
       - name: Build and verify Kobo package or compiled runtime
         env:
           KOBALT_BUILD_BACKEND: native
