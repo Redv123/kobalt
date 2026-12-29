@@ -219,7 +219,6 @@
 "kosync.cancel_sync" = "Cancel sync";
 "kosync.opening_description" = "Kobalt is syncing your progress. Please wait…";
 "kosync.skipped" = "Sync skipped. Your position is saved locally.";
-"kosync.saved_locally" = "Could not sync. Your position is saved locally.";
 "kosync.syncing" = "Syncing progress…";
 "crosspoint.system" = "CrossPoint Sync";
 "crosspoint.fallback_title" = "Switched to standard KOSync";
