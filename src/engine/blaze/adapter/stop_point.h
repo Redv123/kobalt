@@ -80,10 +80,6 @@ private:
 #endif
 inline bool engineCancellationRequested()
 {
-#ifdef KOBLAZE_CANCEL_CHECK
     return StopCheck::cancelled();
-#else
-    return false;
-#endif
 }
 } // namespace kobalt
