@@ -119,8 +119,6 @@ inline constexpr int delayMilliseconds = 1000, dotMilliseconds = 300, segmentMil
 } // namespace loading
 
 namespace settings {
-inline constexpr PxMargins displayMargins{ 16, 24, 16, 24 };
-inline constexpr Px rowGap{ 16 };
 inline constexpr int tabBorder = 1;
 inline constexpr Px tabHeight{ 56 }, tabVerticalPadding{ 8 }, tabHorizontalPadding{ 24 };
 inline constexpr Px optionHeight{ 116 };
