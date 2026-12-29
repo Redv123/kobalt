@@ -4,7 +4,7 @@
 namespace kobalt::ui {
 HighlightPalette::HighlightPalette(const QString &selected, std::function<void(QString)> changed,
                                    QWidget *parent)
-    : QWidget(parent), selectedColor(selected)
+    : QWidget(parent)
 
 {
     setObjectName("annotationPalette");
@@ -41,7 +41,6 @@ int HighlightPalette::compactHeight()
 
 void HighlightPalette::setSelectedColor(const QString &selected)
 {
-    selectedColor = selected;
     for (auto *button : findChildren<QAbstractButton *>()) {
         button->setChecked(button->objectName() == "annotationColor_" + selected);
     }

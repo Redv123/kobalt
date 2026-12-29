@@ -26,8 +26,6 @@ public:
     void setSelectedColor(const QString &selected);
 
 private:
-    QString selectedColor;
-
     void retireRepairBounds();
 
 protected:
