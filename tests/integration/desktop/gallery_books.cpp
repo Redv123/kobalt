@@ -491,6 +491,8 @@ void ScreenshotTests::chapterGraphLengths()
     QVERIFY(fixture.press("navigationStats"));
     auto *graph = dynamic_cast<ChapterGraph *>(fixture.widget("chapterGraph"));
     QVERIFY(graph && graph->isVisible());
+    // Let the book count arrive before it can replace the sample during capture.
+    QTRY_VERIFY_WITH_TIMEOUT(!labelText(fixture, "graphBookWords").isEmpty(), 10000);
     QVector<ChapterLink> chapters;
     for (int i = 0; i < 23; ++i)
         chapters.append({ QString("Chapter %1").arg(i + 1), QString::number(i), i, 0, 1000 });
@@ -530,10 +532,14 @@ void ScreenshotTests::chapterGraphLengths()
     auto *rule = fixture.widget("navigationLowerEdge");
     QVERIFY(rule);
     rule->move(0, graph->y());
+    const auto sampleWords = labelText(fixture, "graphBookWords");
+    QVERIFY(!sampleWords.isEmpty());
     QVERIFY(capture(fixture, screenshotVariant(preset, dark) + "-stats-lengths"));
+    QCOMPARE(labelText(fixture, "graphBookWords"), sampleWords);
     QVERIFY(fixture.press("graphWordScope"));
     QVERIFY(fixture.visible("statsWordScopePopup"));
     QVERIFY(capture(fixture, screenshotVariant(preset, dark) + "-stats-word-scope"));
+    QCOMPARE(labelText(fixture, "graphBookWords"), sampleWords);
 }
 
 // Dense mode can open on the selected chapter. Capture from the first page
