@@ -30,13 +30,14 @@ case $1 in
     *) family=${1%%-*}; verbose=ON ;;
 esac
 out=build
-# Only a matching workflow cache can skip the Linux font generator.
-table="$root/build/font-metadata/bundled_font_data.inc"
-if [[ ${CI:-} == true && ${KOBALT_CI_FONT_CACHE_HIT:-} == true && -s $table ]]; then
+# Each device job consumes the table built and used by this run's Linux tests.
+if [[ $mode != assemble && -n ${KOBALT_CI_FONT_SHA256+x} ]]; then
+    table="$root/build/font-metadata/bundled_font_data.inc"
+    if [[ ! $KOBALT_CI_FONT_SHA256 =~ ^[0-9a-f]{64}$ || ! -s $table || $(shasum -a 256 "$table" | awk '{print $1}') != "$KOBALT_CI_FONT_SHA256" ]]; then
+        echo 'Missing or mismatched CI font table' >&2
+        exit 1
+    fi
     export KOBALT_FONT_TABLE="$table"
-    echo "Using cached font table"
-else
-    unset KOBALT_CI_FONT_CACHE_HIT
 fi
 if [[ $family != android ]] && use_kobuild "$family"; then
     export KOBALT_BUILD_BACKEND=native
@@ -47,16 +48,9 @@ if [[ $family != android ]] && use_kobuild "$family"; then
         cmake -P cmake/install-kobuild.cmake
         source cmake/build-container.sh
         load_build_config "$root"
-        # CI has desktop Qt in the Linux image. Only the font generator needs it.
         if [[ -z ${KOBALT_FONT_TABLE:-} ]]; then
-            engine=docker
-            export KOBALT_RESOLVED_VERSION=$version
-            jobs=$JOBS
-            cache=$(cmake -P dependencies/cache.cmake)
-            mkdir -p "$cache"
-            docker pull "$(sh cmake/sdk-image.sh linux)"
-            prepare_font_metadata
-            export KOBALT_FONT_TABLE="$table"
+            prepare_kobuild_fonts
+            export KOBALT_FONT_TABLE="$KOBUILD_BUILD_ROOT/font-metadata/bundled_font_data.inc"
         fi
         if [[ ${KOBALT_PLATFORM_CCACHE:-0} == 1 ]]; then
             export CMAKE_C_COMPILER_LAUNCHER="$root/build/ci-bin/ccache"
@@ -65,8 +59,9 @@ if [[ $family != android ]] && use_kobuild "$family"; then
         fi
     fi
 else
-    export KOBALT_BUILD_BACKEND=container
-    if [[ $mode != assemble && ${KOBALT_CI_FONT_CACHE_HIT:-} != true ]]; then
+    if [[ $family != android ]]; then export KOBALT_BUILD_BACKEND=container; fi
+    if [[ $mode != assemble && -z ${KOBALT_CI_FONT_SHA256:-} ]] &&
+        { [[ ${KOBALT_BUILD_BACKEND:-} == container ]] || ! kobuild_ready; }; then
         docker pull "$(sh cmake/sdk-image.sh linux)"
     fi
     image=$(sh cmake/sdk-image.sh "$1")
