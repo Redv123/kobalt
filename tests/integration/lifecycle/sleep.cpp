@@ -28,7 +28,7 @@ void ReaderLifecycleTests::closedReaderDoesNotSaveSleepScreen()
     };
     CloseHost cleanup{ host };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(coverBook);
+    host.open(coverBook());
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
@@ -530,13 +530,11 @@ void ReaderLifecycleTests::readerUsesSelectedSleepScreen()
     QVERIFY(storage::writePreferences(paths.preferences(), preferences));
     auto sleep = std::make_shared<test::SleepPresentationState>();
     ReaderFixture host(paths, testFonts, testPlaceholder);
+    const auto book = hasCover ? coverBook() : textBook;
     // Exercise Kobo's missing native pace, independently of local history.
     host.progress = std::make_shared<test::HostProgress>();
-    host.progress->current = {
-        QUrl::fromLocalFile(QFileInfo(hasCover ? coverBook : textBook).absoluteFilePath())
-                .toString(),
-        "OEBPS/c1.xhtml", 100, 1, true
-    };
+    host.progress->current = { QUrl::fromLocalFile(QFileInfo(book).absoluteFilePath()).toString(),
+                               "OEBPS/c1.xhtml", 100, 1, true };
     host.configureServices = [sleep, supported, chargeState, hasCover,
                               coverPath](ReaderHostServices &services) {
         services.lifecycle.coverImagePath = coverPath;
@@ -551,7 +549,7 @@ void ReaderLifecycleTests::readerUsesSelectedSleepScreen()
     };
     CloseHost cleanup{ host };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(hasCover ? coverBook : textBook, nativeSize);
+    host.open(book, nativeSize);
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
@@ -651,7 +649,7 @@ void ReaderLifecycleTests::sleepScreenUpdatesWhilePluggedIn()
     };
     CloseHost cleanup{ host };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(coverBook, nativeSize);
+    host.open(coverBook(), nativeSize);
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());

@@ -195,7 +195,7 @@ void ReaderLifecycleTests::sleepPrivateBookCloseSavesAnonymousDesign()
         };
     };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(coverBook);
+    host.open(coverBook());
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
@@ -207,7 +207,7 @@ void ReaderLifecycleTests::sleepPrivateBookCloseSavesAnonymousDesign()
     QVERIFY(state->saved.percent >= 0 && !state->saved.progress.isEmpty());
     QVERIFY(state->saved.details.title.isEmpty() && state->saved.details.author.isEmpty()
             && state->saved.details.chapter.isEmpty() && state->saved.coverPath.isEmpty());
-    host.open(coverBook);
+    host.open(coverBook());
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 2, 30000);
     QVERIFY(host.book()->hideBookOnSleepScreen());
 }
@@ -223,7 +223,7 @@ void ReaderLifecycleTests::sleepPrivateBookRetainsNeutralFrameWhenHandoffFails()
         };
     };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(coverBook);
+    host.open(coverBook());
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
@@ -257,7 +257,7 @@ void ReaderLifecycleTests::sleepPocketBookKeepsFirmwareArtwork()
         };
     };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(coverBook, nativeSize);
+    host.open(coverBook(), nativeSize);
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     Canvas canvas(host.window(), nativeSize);
     canvas.show();
@@ -311,7 +311,7 @@ void ReaderLifecycleTests::sleepPrivateBookOverridesEveryDesign()
         };
     };
     QSignalSpy opened(&host, &ReaderFixture::opened);
-    host.open(hasCover ? coverBook : textBook, dark ? nativeSize : nativeSize.transposed());
+    host.open(hasCover ? coverBook() : textBook, dark ? nativeSize : nativeSize.transposed());
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
