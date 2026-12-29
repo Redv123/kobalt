@@ -2088,7 +2088,6 @@
 "annotations.change_not_saved" = "Couldn't save your last change. Your highlights have been restored to their previous state.";
 "annotations.remove_prompt" = "Delete this highlight?";
 "annotations.remove_noted_prompt" = "Delete this highlight and its note?";
-"annotations.remove_detail" = "The saved passage will be removed from this book.";
 "annotations.previous_matches" = "Previous highlights";
 "annotations.next_matches" = "Next highlights";
 "annotations.save_then_edit" = "Save selection and edit highlight";
