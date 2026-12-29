@@ -227,15 +227,6 @@ void ReaderSession::MarkupQueryService::textRange(const QString &start, const QS
             std::move(finished));
 }
 
-void ReaderSession::MarkupQueryService::wordAt(QPoint point,
-                                               std::function<void(WordSelection)> finished)
-{
-    if (session.running)
-        return;
-    screenQuery<WordSelection>([point](Engine &engine) { return engine.wordAt(point); },
-                               std::move(finished), Stale::Skip);
-}
-
 void ReaderSession::MarkupQueryService::imageAt(QPoint point, std::function<void(QImage)> finished,
                                                 const QString &resource)
 {

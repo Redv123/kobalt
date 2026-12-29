@@ -357,7 +357,6 @@ public:
     // `withContext` also reads the sentence around the range.
     void textRange(const QString &start, const QString &end,
                    std::function<void(TextRange)> finished, bool withContext = false);
-    void wordAt(QPoint point, std::function<void(WordSelection)> finished);
     void imageAt(QPoint point, std::function<void(QImage)> finished, const QString &resource = {});
     // The engine worker polls current while opening a remote target.
     // Returns false when the lookup cannot start. A lookup that started
@@ -889,7 +888,6 @@ private:
                              std::function<void(TextRange)> finished);
         void textRange(const QString &start, const QString &end,
                        std::function<void(TextRange)> finished, bool withContext);
-        void wordAt(QPoint point, std::function<void(WordSelection)> finished);
         void imageAt(QPoint point, std::function<void(QImage)> finished, const QString &resource);
         bool linkDetails(const QString &source, std::function<void(LinkDetails)> finished,
                          std::function<bool()> current, LinkLookup lookup,

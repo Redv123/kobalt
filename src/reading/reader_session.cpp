@@ -1294,11 +1294,6 @@ void ReaderSession::textRange(const QString &start, const QString &end,
     markupQueries.textRange(start, end, std::move(finished), withContext);
 }
 
-void ReaderSession::wordAt(QPoint point, std::function<void(WordSelection)> finished)
-{
-    markupQueries.wordAt(point, std::move(finished));
-}
-
 void ReaderSession::imageAt(QPoint point, std::function<void(QImage)> finished,
                             const QString &resource)
 {
