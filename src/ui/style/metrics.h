@@ -155,7 +155,6 @@ inline constexpr Px labelLeft{ 64 }, labelRight{ 8 };
 namespace choices {
 inline constexpr Px pickerHeader{ 112 }, pickerRow{ 144 };
 inline constexpr Px fontArrowSize{ 40 };
-inline constexpr Px fontRowHeight{ 72 };
 inline constexpr Px fontButtonHeight{ 72 };
 inline constexpr Px fontButtonLeft{ 24 }, fontButtonWidthReserve{ 104 }, fontArrowRight{ 38 };
 inline constexpr Px sampleBase{ 34 }, sampleInkHeight{ 25 }, sampleMinimum{ 28 },
