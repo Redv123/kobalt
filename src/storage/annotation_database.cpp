@@ -923,11 +923,6 @@ bool annotationDatabaseEnabled()
     return KOBALT_SQLITE_ANNOTATIONS_DEFAULT != 0;
 }
 
-QString AnnotationDatabase::path(const QString &root)
-{
-    return storage::Paths{ root }.database();
-}
-
 bool AnnotationDatabase::legacy(const QString &folder, QVector<Highlight> *rows, QString *error)
 {
     HighlightStore store({}, "migration", {}, {});
