@@ -1328,13 +1328,6 @@
 "settings.reverse_swipe_direction" = "Reverse swipe direction";
 "settings.reverse_swipe_direction_hint" = "Applies when page swipes are enabled. Does not change taps or buttons.";
 "settings.navigation_menu_hint" = "Open the menu from the middle of the page or tap the title.";
-"settings.sleep_stock" = "Kobo's built-in sleep screen";
-"settings.sleep_stock_description" = "Uses Kobo's normal sleep screen.";
-"settings.sleep_cover" = "Kobalt with book cover";
-"settings.sleep_cover_description" = "Shows the book cover and your selected sleep indicator.";
-"settings.sleep_page" = "Kobalt with reading page";
-"settings.sleep_page_description" = "Dims the current page and shows your selected sleep indicator.";
-"settings.sleep_overlay" = "Kobalt with PNG over text";
 "settings.sleep_overlay_description" = "Dims the page and draws your PNG below the sleep indicator. Add transparent PNGs to .adds/kobalt/screensaver or .adds/screensaver.";
 "settings.sleep_tile" = "Sleep indicator";
 "settings.sleep_tile_none" = "None";
