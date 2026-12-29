@@ -95,7 +95,6 @@ public:
     bool activitySaveCoolingDown() const;
     void saveReadingActivity(bool durable = false);
     void rememberAppearance();
-    void retryAppearanceSave();
 
     bool tracksReadingHistory() const { return bool(history); }
 

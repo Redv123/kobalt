@@ -221,11 +221,6 @@ void ReadingBook::rememberAppearance()
     persistence.rememberAppearance();
 }
 
-void ReadingBook::retryAppearanceSave()
-{
-    persistence.retryAppearanceSave();
-}
-
 void ReadingBook::Persistence::rememberAppearance()
 {
     if (source.session_->temporaryTypography())
