@@ -200,6 +200,8 @@ The build generates `bundled_font_data.inc` in the build directory. The [font ge
 
 Desktop builds and the `kindle-native` preset run the generator before compiling the engine adapter. Local native device builds use the table from [native setup](#native-sdk). Container builds generate it in the pinned Linux SDK and share `build/font-metadata/` within this checkout. Use those scripts for device builds. The device SDK alone cannot build and run the native generator.
 
+After changing the generator or its link dependencies, run `cmake --build build/desktop-mac --target check-font-tool` or use `build/desktop-linux` on Linux. This builds the standalone generator in a separate directory with `KOBALT_FONT_TOOL_ONLY=ON` and compares its table with the desktop build. Blaze links its image loader in both builds, so the standalone generator needs the EPUB raster decoder even though it only inspects fonts.
+
 After changing fonts or inspection code, run the following checks on Mac. The test compares the table with the verified bundle and compares compiled registration with dynamic discovery.
 
 ```sh
@@ -423,7 +425,9 @@ Pass one or more source paths. The script reports files outside the desktop comp
 
 ## Dependencies and validation
 
-All targets build the AVIF and JPEG XL decoders from pinned source archives. Install Perl on the build host so libaom can generate its headers. The decoders need no image plugins on the device.
+All targets build the AVIF and JPEG XL decoders from pinned source archives. Install Perl on the build host so libaom can generate its headers. On older Kindle and PocketBook SDKs, the AVIF libraries use the compiler's `_Static_assert` when the C headers lack `static_assert`. The decoders need no image plugins on the device.
+
+Kobalt links `libjxl_dec` to avoid building the JPEG XL encoder, which exceeds the ARM instruction range on Kobo. The Qt 5 build also keeps the SDK's unsized `delete` because its C++ runtime has no sized `delete`.
 
 Kobalt builds Blaze, its hard fork of CREngine, from the source in this repository. Its text/image libraries use the versions and patches recorded in `dependencies/`. Android also builds OpenSSL and downloads the pinned BOOX compatibility JAR. These application dependencies are separate from Qt SDK production. A change to a third-party recipe, patch or source pin selects a new dependency set; application and engine source changes reuse that set.
 
