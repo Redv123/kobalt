@@ -515,10 +515,12 @@ void ReaderLifecycleTests::sleepPowerOffWithoutCoverKeepsDesign()
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
     bool coverReady = false;
-    host.session()->coverImage({ 2048, 2048 }, [&](QImage image) {
-        QVERIFY(image.isNull());
-        coverReady = true;
-    });
+    host.session()->coverImage({ 2048, 2048 },
+                               [&](QImage image, QFileInfo) {
+                                   QVERIFY(image.isNull());
+                                   coverReady = true;
+                               },
+                               {});
     QTRY_VERIFY(coverReady);
     const auto awake = host.window()->powerScreenSnapshot();
     QVERIFY(!awake.image.isNull());

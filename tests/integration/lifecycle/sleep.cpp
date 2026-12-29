@@ -33,7 +33,7 @@ void ReaderLifecycleTests::closedReaderDoesNotSaveSleepScreen()
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
     bool coverReady = false;
-    host.session()->coverImage({ 2048, 2048 }, [&](QImage) { coverReady = true; });
+    host.session()->coverImage({ 2048, 2048 }, [&](QImage, QFileInfo) { coverReady = true; }, {});
     QTRY_VERIFY(coverReady);
     host.window()->sleepReader();
     host.window()->sleepViewReady();
@@ -562,7 +562,7 @@ void ReaderLifecycleTests::readerUsesSelectedSleepScreen()
     bool coverReady = false;
     host.session()->coverImage(
             { 2048, 2048 },
-            [&](QImage image) {
+            [&](QImage image, QFileInfo) {
                 cover = std::move(image);
                 coverReady = true;
             },
@@ -656,7 +656,7 @@ void ReaderLifecycleTests::sleepScreenUpdatesWhilePluggedIn()
     host.window()->show();
     QTRY_VERIFY(host.window()->readyForPresentation());
     bool coverReady = false;
-    host.session()->coverImage({ 2048, 2048 }, [&](QImage) { coverReady = true; });
+    host.session()->coverImage({ 2048, 2048 }, [&](QImage, QFileInfo) { coverReady = true; }, {});
     QTRY_VERIFY(coverReady);
     QVERIFY(changed);
     changed();

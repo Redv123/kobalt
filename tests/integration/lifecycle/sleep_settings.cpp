@@ -821,10 +821,12 @@ void ReaderLifecycleTests::sleepCoverDecodingIsBoundedAndHonorsSourceCancellatio
     QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
     QImage cover;
     int completed = 0;
-    host.session()->coverImage({ 60, 90 }, [&](QImage image) {
-        cover = std::move(image);
-        ++completed;
-    });
+    host.session()->coverImage({ 60, 90 },
+                               [&](QImage image, QFileInfo) {
+                                   cover = std::move(image);
+                                   ++completed;
+                               },
+                               {});
     QTRY_COMPARE(completed, 1);
     QCOMPARE(cover.size(), QSize(60, 30));
     QVERIFY(qGreen(cover.pixel(5, 5)) > qBlue(cover.pixel(5, 5)));
@@ -876,16 +878,20 @@ void ReaderLifecycleTests::sleepCoverDecodingIsBoundedAndHonorsSourceCancellatio
     QTRY_VERIFY(nativeDone);
     QVERIFY(!cover.isNull());
     QVERIFY(provenance.filePath().isEmpty());
-    host.session()->coverImage({ 4096, 4096 }, [&](QImage image) {
-        cover = std::move(image);
-        ++completed;
-    });
+    host.session()->coverImage({ 4096, 4096 },
+                               [&](QImage image, QFileInfo) {
+                                   cover = std::move(image);
+                                   ++completed;
+                               },
+                               {});
     QTRY_COMPARE(completed, 2);
     QVERIFY(cover.isNull());
-    host.session()->coverImage({ 2048, 2048 }, [&](QImage image) {
-        cover = std::move(image);
-        ++completed;
-    });
+    host.session()->coverImage({ 2048, 2048 },
+                               [&](QImage image, QFileInfo) {
+                                   cover = std::move(image);
+                                   ++completed;
+                               },
+                               {});
     host.session()->cancelSource();
     QTRY_COMPARE(completed, 3);
     QVERIFY(cover.isNull());
