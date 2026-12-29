@@ -49,7 +49,6 @@ inline constexpr Px iconCanvas{ 64 }, actionInkSize{ 52 }, closeInkSize{ 44 }, i
         chapterIconSize{ 44 };
 inline constexpr Px iconButtonWidth{ 72 }, buttonRadius{ 0 };
 inline constexpr Px toolbarButtonSize{ 68 };
-inline constexpr Px elidingIconGap{ 16 };
 inline constexpr Px outlinedHeight{ 54 }, outlinedVerticalPadding{ 8 },
         outlinedHorizontalPadding{ 24 };
 } // namespace control
