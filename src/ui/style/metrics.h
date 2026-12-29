@@ -108,7 +108,7 @@ inline constexpr int minimumZoomSpan = 60;
 namespace loading {
 inline constexpr Px dot{ 40 }, dotGap{ 24 }, square{ 34 }, squareGap{ 14 }, logoWidth{ 144 },
         logoHeight{ 155 };
-inline constexpr int delayMilliseconds = 1000, dotMilliseconds = 300, segmentMilliseconds = 180;
+inline constexpr int dotMilliseconds = 300, segmentMilliseconds = 180;
 } // namespace loading
 
 namespace settings {
