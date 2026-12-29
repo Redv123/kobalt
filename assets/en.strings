@@ -1313,7 +1313,6 @@
 "settings.immediately_save_highlight" = "Immediately save highlight";
 "settings.immediately_save_highlight_description" = "Lift your finger to save with the last saved color and style.";
 "settings.section_sleep" = "Sleep and Power";
-"settings.section_power" = "Power Management";
 "settings.wifi_power_saver" = "Smart Wi-Fi power saving";
 "settings.wifi_power_saver_description" = "Turns Wi-Fi off when your device sleeps, unless Bluetooth is on or a sync needs Wi-Fi.";
 "settings.navigation_taps_and_swipes" = "Swipes and taps";
