@@ -60,7 +60,6 @@ inline constexpr PxMargins contentMargins{ margins.left() + rowsMargins.left(), 
                                            margins.right() + rowsMargins.right(),
                                            spacing::section };
 inline constexpr Px gap{ 8 }, toolbarGap{ 18 }, toolbarHeight{ 152 };
-inline constexpr Px exitLabelExtraRight{ 6 };
 inline constexpr PxMargins statusMargins{ 12, 0, 15, 0 };
 // The status line's text and the boxes around it grow with large text. The
 // battery's slot follows the icon scale; the battery glyph keeps its size.
