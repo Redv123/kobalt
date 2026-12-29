@@ -383,8 +383,6 @@ public:
                             std::function<void(AnnotationGeometry)> finished);
     void rangeRects(const QString &start, const QString &end,
                     std::function<void(QVector<QRect>)> finished);
-    void rangeRects(QVector<QPair<QString, QString>> ranges,
-                    std::function<void(QVector<QRect>)> finished);
     // Stable groups for independently colored ranges, resolved in one worker job.
     void rangeRectGroups(QVector<QPair<QString, QString>> ranges,
                          std::function<void(QVector<QVector<QRect>>)> finished);
@@ -900,8 +898,6 @@ private:
         void annotationGeometry(const QString &start, const QString &end,
                                 std::function<void(AnnotationGeometry)> finished);
         void rangeRects(const QString &start, const QString &end,
-                        std::function<void(QVector<QRect>)> finished);
-        void rangeRects(QVector<QPair<QString, QString>> ranges,
                         std::function<void(QVector<QRect>)> finished);
         void rangeRectGroups(QVector<QPair<QString, QString>> ranges,
                              std::function<void(QVector<QVector<QRect>>)> finished);

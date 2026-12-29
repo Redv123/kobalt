@@ -414,23 +414,6 @@ void ReaderSession::MarkupQueryService::rangeRects(const QString &start, const Q
             std::move(finished), Stale::Skip);
 }
 
-void ReaderSession::MarkupQueryService::rangeRects(QVector<QPair<QString, QString>> ranges,
-                                                   std::function<void(QVector<QRect>)> finished)
-{
-    if (session.running) {
-        return;
-    }
-    screenQuery<QVector<QRect>>(
-            [ranges = std::move(ranges)](Engine &engine) {
-                QVector<QRect> rectangles;
-                for (const auto &range : ranges) {
-                    rectangles += engine.rangeRects(range.first, range.second);
-                }
-                return rectangles;
-            },
-            std::move(finished), Stale::Skip);
-}
-
 void ReaderSession::MarkupQueryService::rangeRectGroups(
         QVector<QPair<QString, QString>> ranges,
         std::function<void(QVector<QVector<QRect>>)> finished)

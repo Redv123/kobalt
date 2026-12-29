@@ -1365,12 +1365,6 @@ void ReaderSession::rangeRects(const QString &start, const QString &end,
     markupQueries.rangeRects(start, end, std::move(finished));
 }
 
-void ReaderSession::rangeRects(QVector<QPair<QString, QString>> ranges,
-                               std::function<void(QVector<QRect>)> finished)
-{
-    markupQueries.rangeRects(std::move(ranges), std::move(finished));
-}
-
 void ReaderSession::rangeRectGroups(QVector<QPair<QString, QString>> ranges,
                                     std::function<void(QVector<QVector<QRect>>)> finished)
 {
