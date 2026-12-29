@@ -1025,8 +1025,11 @@ QVector<kobalt::BookmarkRow> Reader::bookmarkRows() const
     rows.reserve(list.size());
     for (int i = 0; i < list.size(); ++i) {
         const int page = locations.pages.value(i, -1);
-        kobalt::BookmarkRow row{ list[i].position, list[i].chapter, list[i].excerpt,
-                                 list[i].created, locations.bookPages.value(i, -1),
+        kobalt::BookmarkRow row{ list[i].position,
+                                 list[i].chapter,
+                                 list[i].excerpt,
+                                 list[i].created,
+                                 locations.bookPages.value(i, -1),
                                  page >= 0 && page == current };
         if (printed)
             row.printedPage = bookmarks->printedPage(row.position);

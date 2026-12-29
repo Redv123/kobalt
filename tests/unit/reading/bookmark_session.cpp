@@ -919,8 +919,9 @@ int main(int argc, char **argv)
                     "A failed merge changed the list or lost its page pairing");
             const auto restored = failedMerge.locations();
             require(restored.pages == failedMerge.pages()
-                            && restored.bookPages == QVector<int>({ failedMerge.bookPage(0),
-                                                                   failedMerge.bookPage(1) }),
+                            && restored.bookPages
+                                    == QVector<int>(
+                                            { failedMerge.bookPage(0), failedMerge.bookPage(1) }),
                     "A failed merge lost one of the bookmark list entries");
             drain(model);
             require(failed == 1, "A failed merge kept retrying without another edit");
