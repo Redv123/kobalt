@@ -51,7 +51,7 @@ void drain(ReaderSession &model)
     // The engine worker runs jobs in order. Once this reply arrives, every
     // earlier reply has been delivered.
     bool done = false;
-    model.pageSummary(model.page(), [&](QString, QString) { done = true; });
+    model.pageSummary(model.page(), [&](const kobalt::PageSummary &) { done = true; });
     waitUntil([&] { return done; });
 }
 
@@ -342,7 +342,7 @@ void bookmarkAcrossSliceSwitch()
                 return;
             queued = true;
             bookmarks.sync();
-            reader.pageSummary(reader.page(), [&](QString, QString) {
+            reader.pageSummary(reader.page(), [&](const kobalt::PageSummary &) {
                 require(bookmarks.resolved(), "The turn did not resolve bookmark pages");
                 tapped = reader.state().value("slice_start");
                 require(bookmarks.toggle(reader.page()) == BookmarkSession::Toggle::Adding,
@@ -400,8 +400,8 @@ void bookmarkAfterPreparation()
         const auto start = [&](int page) {
             QString position;
             bool done = false;
-            whole.pageSummary(page, [&](QString value, QString) {
-                position = value;
+            whole.pageSummary(page, [&](const kobalt::PageSummary &pageInfo) {
+                position = pageInfo.start;
                 done = true;
             });
             waitUntil([&] { return done; });

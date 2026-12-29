@@ -319,8 +319,8 @@ int main(int argc, char **argv)
                         located = true;
                     },
                     true);
-            model.pageSummary(summaryPage, [&](QString start, QString excerpt) {
-                require(!start.isEmpty() && !excerpt.isEmpty(),
+            model.pageSummary(summaryPage, [&](const kobalt::PageSummary &pageInfo) {
+                require(!pageInfo.start.isEmpty() && !pageInfo.excerpt.isEmpty(),
                         "A page turn discarded a valid page summary");
                 summarized = true;
             });

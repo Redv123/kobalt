@@ -312,7 +312,6 @@ public:
     void bookmarkPages(QStringList positions, std::function<void(QVector<int>)> finished);
     void bookmarkPageLabels(QStringList positions, std::function<void(BookmarkLocations)> finished,
                             bool wantPrinted = true);
-    void pageSummary(int page, std::function<void(QString position, QString excerpt)> finished);
     void pageSummary(int page, std::function<void(PageSummary)> finished);
     // Renders a bounded thumbnail with saved highlights without moving the reading position. Only
     // the latest request can finish; navigation, reflow and cancellation drop it.

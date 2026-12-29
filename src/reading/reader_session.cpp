@@ -1010,13 +1010,6 @@ void ReaderSession::bookmarkLocations(QStringList positions,
                                     sourceOrder, std::move(cancelled), wantPrinted);
 }
 
-void ReaderSession::pageSummary(int page, std::function<void(QString, QString)> finished)
-{
-    pageSummary(page, [finished = std::move(finished)](const PageSummary &summary) {
-        finished(summary.start, summary.excerpt);
-    });
-}
-
 void ReaderSession::pageSummary(int page, std::function<void(PageSummary)> finished)
 {
     const bool pairedWindow =
