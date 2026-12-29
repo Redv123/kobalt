@@ -69,9 +69,8 @@ qreal batteryWidth(const QFont &font, int percent);
 // The middle of the letters of `value`, for a line whose box starts at `top`.
 // Line boxes leave room for descenders, so their middle sits above the ink.
 qreal inkMiddle(const QFont &font, qreal top, const QString &value);
-// `iconFirst` puts the icon on the left.
 void battery(QPainter &painter, const QFont &font, const QColor &ink, const QColor &paper,
-             QPointF leftCentre, int percent, SleepStatus status, bool iconFirst = false);
+             QPointF leftCentre, int percent, SleepStatus status);
 
 // Never split a surrogate pair or a combining sequence when shortening metadata.
 QString shortened(const QString &value, int length);
