@@ -2112,8 +2112,6 @@
 "annotations.color_gray" = "Gray";
 "annotations.color" = "Color";
 
-"annotations.color_failed" = "Could not save color. Try again.";
-
 "settings.default_menu_view" = "Default menu style";
 "settings.default_menu_view_description" = "Choose the view shown when you open the reading menu.";
 "settings.menu_view_standard" = "Standard";
