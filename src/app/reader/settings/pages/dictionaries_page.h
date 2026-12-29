@@ -20,7 +20,6 @@ class DictionariesPage final : public QWidget
 public:
     explicit DictionariesPage(QWidget *parent);
     ~DictionariesPage() override;
-    int preferredHeight() const;
     void offerWifiDownload(const QString &id, std::unique_ptr<SyncNetwork> network);
     void setLanguage(const QString &language);
     void setCatalog(const QVector<DownloadDictionary> &entries);

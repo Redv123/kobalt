@@ -144,11 +144,6 @@ DictionariesPage::~DictionariesPage()
     delete confirmation;
 }
 
-int DictionariesPage::preferredHeight() const
-{
-    return parentWidget() ? parentWidget()->height() : height();
-}
-
 void DictionariesPage::hideEvent(QHideEvent *event)
 {
     dismissConfirmation();
