@@ -13,6 +13,7 @@ set(kobalt_freetype_libraries
 
 # Keep static archives in link order between the engine and the system libraries.
 set(kobalt_engine_archives
+    kobalt_epub_raster
     "${prefix}/lib/libharfbuzz.a" "${prefix}/lib/libxxhash.a" "${prefix}/lib/libutf8proc.a"
     "${prefix}/lib/libjpeg.a" "${prefix}/lib/liblunasvg.a" ${kobalt_freetype_libraries}
     "${prefix}/lib/libwebpdemux.a" "${prefix}/lib/libwebpdecoder.a"
@@ -75,7 +76,7 @@ function(kobalt_add_core_modules qt)
     # Link these archives before the host's Qt libraries. Otherwise CMake
     # can move Network and Sql after their consumers and change load order.
     set(kobalt_modules ${compiled} kobalt_model PARENT_SCOPE)
-    set(kobalt_compiled_modules ${compiled} kobalt_app kobalt_ui PARENT_SCOPE)
+    set(kobalt_compiled_modules ${compiled} kobalt_app kobalt_ui kobalt_epub_raster PARENT_SCOPE)
     # Include the same objects in the host and the Kobo test archive.
     set(kobalt_widget_objects $<TARGET_OBJECTS:kobalt_app> $<TARGET_OBJECTS:kobalt_ui> PARENT_SCOPE)
     # Device builds use quoted includes to avoid shadowing SDK headers.
