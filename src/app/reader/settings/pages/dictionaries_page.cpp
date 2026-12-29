@@ -176,8 +176,7 @@ void DictionariesPage::setCatalog(const QVector<DownloadDictionary> &value)
     redraw();
 }
 
-void DictionariesPage::setStorage(const QHash<QString, qint64> &sizes, qint64 available,
-                                  const QString &)
+void DictionariesPage::setStorage(const QHash<QString, qint64> &sizes, qint64 available)
 {
     if (installedSizes == sizes && freeBytes == available)
         return;

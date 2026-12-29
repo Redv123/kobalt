@@ -25,8 +25,7 @@ public:
     void setCatalog(const QVector<DownloadDictionary> &entries);
     void setState(const QSet<QString> &installed, bool busy, DictionaryDownloadResult result,
                   const QSet<QString> &removing = {});
-    void setStorage(const QHash<QString, qint64> &sizes, qint64 freeBytes,
-                    const QString &selectedId = {});
+    void setStorage(const QHash<QString, qint64> &sizes, qint64 freeBytes);
     void setTransfer(const DictionaryTransfer &transfer);
     // Marks a requested download as failed when it could not start.
     void showDownloadFailure(const QString &id);
