@@ -990,8 +990,14 @@ int main(int argc, char **argv)
         waitUntil([&] { return !model.busy(); });
         const auto beforeBeautifier = session->bookmarks();
         for (bool enabled : { true, false }) {
-            require(model.setBookBeautifier(enabled), "Cannot toggle beautifier with bookmarks");
+            model.editAppearance(appearance::Patch({ { "beautifier_initials", enabled },
+                                                     { "beautifier_spacing", enabled },
+                                                     { "beautifier_indent", enabled } }));
             waitUntil([&] { return !model.busy(); });
+            for (const auto *key :
+                 { "beautifier_initials", "beautifier_spacing", "beautifier_indent" })
+                require(model.state().value(key) == QJsonValue(enabled),
+                        "Cannot toggle beautifier with bookmarks");
             waitUntil([&] {
                 session->sync();
                 return session->resolved();
