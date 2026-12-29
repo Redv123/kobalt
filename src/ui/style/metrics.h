@@ -74,11 +74,6 @@ inline constexpr Px bluetoothGap{ 12 };
 inline constexpr IconPx batteryTextInset{ 68 };
 inline constexpr Px batteryBodyWidth{ 46 }, batteryBodyHeight{ 24 };
 inline constexpr qreal batteryStroke = 1.5;
-
-inline QRect toolbar(const QSize &size)
-{
-    return { 0, 0, size.width(), toolbarHeight };
-}
 } // namespace panel
 
 namespace light {
