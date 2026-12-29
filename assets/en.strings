@@ -2044,12 +2044,7 @@
 "annotations.title" = "Annotate";
 "annotations.tab" = "Annotations";
 "annotations.close" = "Close annotations";
-"annotations.mode_active" = "HIGHLIGHT MODE NOW ACTIVE";
-"annotations.tap_start" = "Tap a word, or hold and drag to select.";
-"annotations.tap_end" = "Tap another word or drag either handle.";
-"annotations.tap_boundary" = "Tap text or drag a handle to adjust.";
 "annotations.overlap" = "Highlights cannot overlap. Adjust the selection and try again.";
-"annotations.ready" = "Drag handles to adjust. Tap selection to choose a mark.";
 "annotations.highlight_word" = "Highlight word";
 "annotations.mark_text" = "Mark text";
 "annotations.apply_changes" = "Apply changes";
