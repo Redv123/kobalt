@@ -350,7 +350,6 @@ inline const QRectF hint{ 60, 468, 282, 18 };
 inline constexpr qreal failureText = 23, handoffGap = 6, handoffIconDrop = 2;
 inline const QRectF failureBrand{ 100, 139, 202, 58 };
 inline const QRectF failureLabel{ 28, 301, 346, 32 };
-inline const QRectF backButton{ 28, 459, 346, 44 };
 } // namespace opening
 
 namespace actionMenu {
