@@ -1613,8 +1613,6 @@
 
 /* Kobalt views. Captions are drawn in capitals, so these values use sentence case. */
 /* Arguments: %1 */
-"bookmarks.summary" = "Bookmarks · %1";
-/* Arguments: %1 */
 "acknowledgments.projects" = "%1 projects";
 /* Arguments: %1 */
 "chapter_contents.summary" = "Contents · %1 chapters";
