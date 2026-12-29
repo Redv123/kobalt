@@ -90,7 +90,7 @@ public:
     bool readingSavePending() const;
     void retryFailedReadingSave(std::function<void(NativeActivityResult)> done = {},
                                 ReadingSaveRetry mode = ReadingSaveRetry::Explicit);
-    bool checkpointReadingHistory(bool background = false);
+    bool checkpointReadingHistory();
     bool activitySaveDue(int intervalMilliseconds = 300000) const;
     bool activitySaveCoolingDown() const;
     void saveReadingActivity(bool durable = false);
