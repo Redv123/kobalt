@@ -154,7 +154,9 @@ void twoColumnAnnotationPages()
         require(bookmark.save() && highlight.save(), "Cannot save two-column annotations");
     }
 
+    int layoutChecks = 0;
     const auto layout = [&] {
+        ++layoutChecks;
         return bookmarkLayoutKey(reader.pages(), reader.state(), landscape);
     };
     BookmarkSession bookmarks(reader, layout, root, identity, fingerprint, reader.title());
@@ -170,6 +172,11 @@ void twoColumnAnnotationPages()
     // on spread 1, Second 2 is on spread 2 and Second 3 starts spread 3.
     require(bookmarks.marked(1) && bookmarks.bookPage(0) == 1 && bookmarks.bookPage(1) == 4,
             "A saved right-column bookmark names the wrong book spread");
+    layoutChecks = 0;
+    const auto whole = bookmarks.locations();
+    require(whole.pages == QVector<int>({ 1, 4 }) && whole.bookPages == whole.pages
+                    && layoutChecks == 1,
+            "The bookmark list lost its spread numbers or checked the layout per row");
     require(highlights.page(0) == 1 && highlights.endPage(0) == 2
                     && highlights.locations().bookPages == (QVector<int>{ 1, 2 }),
             "The highlight list counted its exclusive end on the next spread");
@@ -226,6 +233,10 @@ void twoColumnAnnotationPages()
     });
     const auto estimatedKey = hybridLayout();
     const int estimatedTotal = hybrid.bookPages();
+    const auto estimated = marks.locations();
+    require(estimated.pages == QVector<int>({ 0, 3 })
+                    && estimated.bookPages == QVector<int>({ 2, hybrid.bookPage() }),
+            "The bookmark list mixed up the chapter spreads and their estimates");
     require(marks.bookPage(0) == 2 && ranges.locations().bookPages.first() == 2,
             qPrintable(QString("Estimated Second 0 bookmark %1, highlight %2, total %3")
                                .arg(marks.bookPage(0))
@@ -251,10 +262,16 @@ void twoColumnAnnotationPages()
             "Dismissing search kept the estimated first spread in Contents");
     require(hybrid.bookPages() == estimatedTotal && hybridLayout() != estimatedKey,
             "Preparing an equal-sized whole book must invalidate annotation page labels");
+    const auto pending = marks.locations();
+    require(pending.pages.isEmpty() && pending.bookPages.isEmpty(),
+            "The bookmark list showed stale pages while waiting for the whole-book map");
     waitUntil([&] { return marks.sync() && ranges.sync(); });
     require(hybrid.page() == 3 && marks.marked(3) && marks.bookPage(0) == 1
                     && marks.bookPage(1) == 4,
             "A saved bookmark kept a chapter estimate or used the current spread's progress label");
+    const auto prepared = marks.locations();
+    require(prepared.pages == estimated.pages && prepared.bookPages == QVector<int>({ 1, 4 }),
+            "The bookmark list kept the estimate after the two-column map arrived");
     require(ranges.page(0) == 0 && ranges.endPage(0) == 1
                     && ranges.locations().bookPages == (QVector<int>{ 1, 2 }),
             "Preparing the whole book changed the highlight's local spread or left its book label stale");
@@ -362,6 +379,9 @@ void bookmarkAcrossSliceSwitch()
         waitUntil([&] { return bookmarks.bookmarks().size() == 1; });
     }
     require(switched > 0, "The fixture did not lay out a slice during a tap");
+    const auto first = bookmarks.locations();
+    require(first.pages == QVector<int>({ -1 }) && first.bookPages == QVector<int>({ 0 }),
+            "An off-slice bookmark lost its whole-book label or marked a local page");
     bookmarks.flush();
     renderingMode::setOverride(0);
 }
@@ -897,6 +917,11 @@ int main(int argc, char **argv)
             require(failedMerge.sync() && failedMerge.bookmarks() == original
                             && failedMerge.pages() == QVector<int>({ 0, 0 }),
                     "A failed merge changed the list or lost its page pairing");
+            const auto restored = failedMerge.locations();
+            require(restored.pages == failedMerge.pages()
+                            && restored.bookPages == QVector<int>({ failedMerge.bookPage(0),
+                                                                   failedMerge.bookPage(1) }),
+                    "A failed merge lost one of the bookmark list entries");
             drain(model);
             require(failed == 1, "A failed merge kept retrying without another edit");
             if (sqlite)
