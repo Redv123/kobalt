@@ -10,7 +10,6 @@
 "bookmarks.unpin" = "Unpin bookmark";
 "bookmarks.actions" = "Bookmark actions";
 "bookmarks.remove_this" = "Remove this bookmark";
-"bookmarks.edit_pin" = "Edit pinned bookmark";
 "bookmarks.pin_name" = "Bookmark name";
 "bookmarks.custom_missing" = "Missing icon: %1";
 "bookmarks.custom_help_action" = "Help";
