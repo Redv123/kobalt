@@ -355,9 +355,7 @@ inline const QRectF label{ 60, 412, 282, 24 };
 inline const QRectF progress{ 102, 451, 198, 4.5 };
 inline const QRectF hint{ 60, 468, 282, 18 };
 inline constexpr qreal failureText = 23, handoffGap = 6, handoffIconDrop = 2;
-inline const QRectF failureBrandIcon{ 172, 58, 58.5, 63 };
 inline const QRectF failureBrand{ 100, 139, 202, 58 };
-inline const QRectF failureIcon{ 183, 255, 36, 36 };
 inline const QRectF failureLabel{ 28, 301, 346, 32 };
 inline const QRectF backButton{ 28, 459, 346, 44 };
 } // namespace opening
