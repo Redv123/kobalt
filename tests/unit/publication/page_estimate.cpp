@@ -398,6 +398,29 @@ void blocks()
     require(ruby.parsed && ruby.words == 3,
             "An SVG in a ruby annotation must not hide following words from the count");
 
+    // Inline markup forces small text tokens. Compare the same characters
+    // in long runs, with spaces and word connectors at every batch offset.
+    for (int pad = 0; pad < 16; ++pad) {
+        const auto text = QByteArray(pad, 'M')
+                + " A long sentence about wide Words and thin letters.  Two spaces "
+                  "reader's one-two   café -- new\nline 日本語 and one final trailing space ";
+        QByteArray split;
+        const auto units = QString::fromUtf8(text);
+        for (const auto c : units)
+            split += "<span>" + QString(c).toUtf8() + "</span>";
+        for (const auto tag : { "p", "h1", "h3" }) {
+            const auto open = QByteArray("<body><") + tag + ">";
+            const auto close = QByteArray("</") + tag + "></body>";
+            const auto run = measurePageEstimate(open + text + close);
+            const auto scalar = measurePageEstimate(open + split + close);
+            require(run.parsed && scalar.parsed && run.blocks.size() == 1
+                            && scalar.blocks.size() == 1 && run.words == scalar.words
+                            && run.characters == scalar.characters
+                            && run.blocks.first().width == scalar.blocks.first().width,
+                    "Text grouping changed an estimate");
+        }
+    }
+
     // Parts of any size give the same result as the whole.
     for (const int size : { 1, 7, 64 }) {
         PageEstimateMeasurer measurer;

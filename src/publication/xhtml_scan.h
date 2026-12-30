@@ -81,7 +81,7 @@ private:
     void flush(PageEstimateBlock::Kind kind);
     void start(const QString &name);
     void end(const QString &name);
-    void text(const QString &text);
+    void text(const QChar *text, int length);
 
     std::unique_ptr<QXmlStreamReader> parser_;
     PageEstimateItem item_;

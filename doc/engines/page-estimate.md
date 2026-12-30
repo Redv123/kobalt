@@ -38,6 +38,7 @@ In chapter mode only the slice on the screen has a layout. The rough page number
 
 - Measuring runs on the engine worker after the pages beside the current page, in the idle time after a turn.
 - Before the user reads, Hybrid first tries the whole book from the parsed-book cache, which has the real pages. Measuring starts when there is no cache file.
+- For a local EPUB, Hybrid can reuse the chapter bytes read during measurement. The resource cache keeps the compressed input for deflated HTML and XHTML chapters when it fits in one 64 KiB block and the cache budget allows it. The whole-book worker checks the file identity, local header and every compressed byte before sharing the decoded chapter. Other chapters load normally. Blaze still applies styles and lays out each page independently of the estimate.
 - A change of appearance keeps the measurements, because they do not depend on the layout.
 - It takes at most 32 parts in one idle time and stops when the user asks for another page.
 - Until a spine item is measured, its pages come from its size in bytes and the pages per byte of the measured spine items.

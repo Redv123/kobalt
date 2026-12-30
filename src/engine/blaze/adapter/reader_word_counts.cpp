@@ -178,16 +178,7 @@ qint64 countPrefixes(ldomDocument *document, const QVector<ldomXPointerEx> &posi
         return !current || current();
     };
 
-    unsigned characters = 0;
-    const auto append = [&](char32_t c) {
-        if (++characters % chunkCharacters == 0 && !checkpoint())
-            return false;
-        if (c == ' ')
-            counter.boundary();
-        else
-            counter.append(c);
-        return true;
-    };
+    int remaining = chunkCharacters;
 
     struct Frame
     {
@@ -215,22 +206,19 @@ qint64 countPrefixes(ldomDocument *document, const QVector<ldomXPointerEx> &posi
             }
             const auto found = events.constFind(node);
             if (node->isText()) {
-                const auto bytes = node->getText8();
-                const char *rest = bytes.c_str();
-                // Chapter anchors use character offsets. Keep those nodes
-                // intact. Elsewhere only the non-ASCII suffix needs decoding.
-                if (found == events.cend()) {
-                    while (*rest && static_cast<unsigned char>(*rest) < 128) {
-                        if (!append(*rest++))
-                            return -1;
-                    }
-                }
-                const auto text = Utf8ToUnicode(rest);
+                const auto text = node->getText();
                 int offset = 0;
                 const auto scan = [&](int end) {
-                    for (; offset < end; ++offset) {
-                        if (!append(text[offset]))
-                            return false;
+                    while (offset < end) {
+                        const int count = std::min(end - offset, remaining);
+                        counter.appendRun(text.c_str() + offset, count);
+                        offset += count;
+                        remaining -= count;
+                        if (!remaining) {
+                            if (!checkpoint())
+                                return false;
+                            remaining = chunkCharacters;
+                        }
                     }
                     return true;
                 };

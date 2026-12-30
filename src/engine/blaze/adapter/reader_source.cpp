@@ -614,13 +614,14 @@ namespace {
 // folder. The file is looked for once.
 std::atomic_int chapterModeOverride{ -1 };
 
-bool chapterMode()
+int chapterMode()
 {
     const int override = chapterModeOverride.load();
     if (override >= 0)
-        return override > 0;
-    if (qgetenv("KOBALT_CHAPTER_MODE").toInt() > 0)
-        return true;
+        return override;
+    const int mode = qgetenv("KOBALT_CHAPTER_MODE").toInt();
+    if (mode > 0)
+        return mode;
 #ifdef KOBALT_CONFIG_DIR
     static const bool marker = QFile::exists(QStringLiteral(KOBALT_CONFIG_DIR "/chapter-mode"));
     return marker;
@@ -1011,6 +1012,7 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
     // A retry of a cold opening that already declined the whole book keeps
     // that decision, so the fallback is still reported once it opens.
     bool wholeBookDeclinedOnOpen = saved.value("koblaze_whole_book_declined").toBool();
+    const int mode = chapterMode();
     const bool wholeBookAllowed = !wholeBookDeclinedOnOpen
             && wholeBookFitsBudget(markupBytes, openBudget)
             && (!source->resources || markupBytes <= source->resources->wholeBookLimit());
@@ -1024,9 +1026,9 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
             return fail(OpeningFailureKind::InvalidContent,
                         strings::key("error.cannot_read_the_publication"));
         firstSpineItem = lastSpineItem = -1;
-    } else if ((chapterMode() || !wholeBookAllowed) && !saved.contains("koblaze_first_spine_item")
+    } else if ((mode || !wholeBookAllowed) && !saved.contains("koblaze_first_spine_item")
                && !source->parent) {
-        wholeBookDeclinedOnOpen = !chapterMode() && !wholeBookAllowed;
+        wholeBookDeclinedOnOpen = !mode && !wholeBookAllowed;
         const int item = qMax(0, spineItemIndex(bookmark));
         slicePages_ = chapterSlicePages();
         firstSpineItem = slicePages_ > 0 ? item : qMax(0, item - 1);
@@ -1037,6 +1039,8 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
     QElapsedTimer windowTimer;
     windowTimer.start();
     windowFirst_ = firstSpineItem < 0 ? -1 : firstSpineItem;
+    if (windowFirst_ >= 0 && mode == 2 && wholeBookAllowed && source->resources)
+        source->resources->retainForPagination();
     windowLast_ = firstSpineItem < 0 ? -1 : lastSpineItem;
     sliceFirst_ = sliceEnd_ = visiblePages_ = sliceForcedEnd_ = sliceExtra_ = 0;
     sliceTarget_ = -1;
@@ -2489,8 +2493,9 @@ Engine::FullDocument EngineDocument::prepareFullDocumentWith(const std::function
                         document->interrupt_ = nullptr;
                     } else {
                         opened = source->resources
-                                ? document->openResources(source->resources->fresh(), source->sizes,
-                                                          size, saved, &error, progress)
+                                ? document->openResources(source->resources->forPagination(),
+                                                          source->sizes, size, saved, &error,
+                                                          progress)
                                 : document->open(source->bytes, size, saved, &error, progress);
                     }
                     if (opened && document->pages() > 0) {
