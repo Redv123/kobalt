@@ -32,7 +32,7 @@ This guide explains how Kobalt works, what it does with your reading data, how i
 3. Scan the QR code. Alternatively, type the full address shown on your reader into a browser and enter the four-digit PIN.
 4. Choose books or drop them onto the page. Keep the page open until the transfers finish, then tap **Done** on your reader.
 
-You can send several DRM-free books at once. Supported formats include EPUB, KEPUB, FB2, FB2.ZIP, UTF-8 plain text and Markdown. Each upload can be up to 200 MB. Markdown, TXT and FictionBook must also fit in the reader’s available memory. Anyone with the QR link or pairing code on your network can send books while the screen is active. The page cannot list or download your books. See [Transfer Books](reader/library.md#transfer-books) for file locations and interruptions.
+You can send several DRM-free books at once. Supported formats include EPUB, KEPUB, FB2, FB2.ZIP, UTF-8 plain text and Markdown. Each upload can be up to 200 MB. Markdown and TXT must also fit in the reader’s available memory. Large FictionBooks need free storage for chapters and images. Anyone with the QR link or pairing code on your network can send books while the screen is active. The page cannot list or download your books. See [Transfer Books](reader/library.md#transfer-books) for file locations and interruptions.
 
 ## Syncing your progress
 
