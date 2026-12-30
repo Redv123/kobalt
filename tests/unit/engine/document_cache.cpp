@@ -324,11 +324,12 @@ void fictionWindows()
     QByteArray xml =
             "<FictionBook xmlns:l='http://www.w3.org/1999/xlink'><description><title-info>"
             "<book-title>Лес</book-title><coverpage><image l:href='#sun'/></coverpage></title-info></description>"
-            "<body><section><title><p>Рассвет <a type='note' l:href='#n'>[1]</a></p></title><p>Солнце вышло из-за леса. <a type='note' l:href='#n'>[1]</a></p>"
-            "<image l:href='#sun'/></section><section><title><p>Дорога</p></title>"
+            "<body><title><p>Лес</p></title><section><title><p>Лес</p></title>"
+            "<section><title><p>Рассвет <a type='note' l:href='#n'>[1]</a></p></title><p>Солнце вышло из-за туч. <a type='note' l:href='#n'>[1]</a></p>"
+            "<image l:href='#sun'/></section></section><section><title><p>Дорога</p></title>"
             "<p>По дороге шли люди.</p><p><emphasis>К вечеру</emphasis></p></section><section><title><p>Вечер</p></title>";
     xml += QByteArray("<p>В саду тихо шумели деревья. Дорога вела к реке.</p>").repeated(26000);
-    xml += "</section></body><body name='notes'><section id='n'><title><p>Примечания</p></title>"
+    xml += "</section></body><body name='notes'><title><p>Примечания</p></title><section id='n'><title><p>1</p></title>"
            "<p>Утренний свет.</p></section></body><binary content-type='image/png' id='sun'>"
             + png.toBase64() + "</binary></FictionBook>";
     setMemorySampleProvider([] { return MemorySample{ 500000, 104096 }; });
@@ -396,7 +397,8 @@ void fictionWindows()
                 continue;
             }
             const auto chapters = book.chapters();
-            require(chapters.size() == 4 && chapters[1].title == "Дорога",
+            require(chapters.size() == 5 && chapters[0].title == "Лес"
+                            && chapters[2].title == "Дорога" && chapters[4].title == "Примечания",
                     "FictionBook navigation");
             auto first = book.image(book.page());
             bool illustration = false;
@@ -405,18 +407,28 @@ void fictionWindows()
                     illustration |= first.pixelColor(x, y) == QColor(Qt::darkRed);
             require(illustration && !book.coverImage(QSize(120, 160)).isNull(),
                     "FictionBook cover");
+            require(book.pageLinks().isEmpty() && book.turnInWindow(1), "Turn past opening cover");
+            first = book.image(book.page());
+            require(book.searchPage("Лес", book.page()).hits.size() == 1
+                            && !book.searchPage("Солнце", book.page()).hits.isEmpty(),
+                    "Keep one book title together with the first nested chapter");
             const auto links = book.pageLinks();
             require(links.size() == 2, "FictionBook heading and paragraph note links");
             const auto note = book.linkDetails(links.first().source);
             require(note.kind == LinkKind::Footnote && !note.target.isEmpty()
                             && note.html.contains("Утренний свет"),
                     qPrintable("FictionBook note text: " + note.html));
-            require(book.turnInWindow(1), "Turn into second chapter");
+            const auto firstChapter = book.spineItemOf(book.position());
+            require(book.turnInWindow(1), "Turn past the first chapter text");
+            const bool separateImage = book.spineItemOf(book.position()) == firstChapter;
+            if (separateImage)
+                require(book.turnInWindow(1), "Turn past the illustration");
             position = book.position();
             second = book.image(book.page());
             require(!samePixels(first, second) && book.chapterTitle(position) == "Дорога",
                     qPrintable("Wrong second chapter " + position));
-            require(book.turnInWindow(-1) && samePixels(first, book.image(book.page())),
+            require(book.turnInWindow(-1) && (!separateImage || book.turnInWindow(-1))
+                            && samePixels(first, book.image(book.page())),
                     "Turn back to first chapter");
             require(book.goTo(note.target)
                             && !book.searchPage("Утренний", book.page()).hits.isEmpty(),

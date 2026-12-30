@@ -35,7 +35,7 @@ QByteArray page(int index)
     return "p" + number(index) + ".xhtml";
 }
 
-constexpr auto providerKey = "fb2:chapters:1";
+constexpr auto providerKey = "fb2:chapters:2";
 // Bump independently of layout policy when the on-disk directory changes.
 constexpr auto directoryVersion = "FB2-directory-1";
 
@@ -84,7 +84,7 @@ struct Store final : native::PublicationEndpoint
                     suffix = prefix + QString::number(offset - range.offset);
                 }
                 return QString("/body[1]/DocFragment[%1]/body[1]/p[%2]")
-                               .arg(range.item + 1)
+                               .arg(range.item + 1 + entries.contains("cover.xhtml"))
                                .arg(paragraph - range.first + 1)
                         + suffix;
             }
@@ -365,7 +365,9 @@ struct FictionChapters::Data
     QHash<QByteArray, int> anchors;
     QVector<int> levels;
     int index = 0, depth = 0, titleDepth = 0, titles = 0;
-    QString title;
+    QString title, bodyTitle, firstImage;
+    int titleStart = 0;
+    bool plainTitle = false, bodyContent = false;
 
     struct Section
     {
@@ -415,7 +417,8 @@ struct FictionChapters::Data
             pendingSection.clear();
         }
         html.clear();
-        content = false;
+        content = bodyContent = false;
+        bodyTitle.clear();
         return true;
     }
 
@@ -427,9 +430,18 @@ struct FictionChapters::Data
 
     void heading()
     {
-        const auto label = escaped(title.simplified());
+        const auto text = title.simplified();
+        const bool duplicate =
+                plainTitle && depth == 1 && !bodyTitle.isEmpty() && text == bodyTitle;
+        bodyTitle = plainTitle && !depth ? text : QString();
+        const auto label = escaped(text);
         title.clear();
-        if (label.isEmpty())
+        // Only discard plain markup. Rich headings can carry links or targets.
+        if (duplicate) {
+            html.truncate(titleStart);
+            return;
+        }
+        if (label.isEmpty() || (notes && depth))
             return;
         while (!levels.isEmpty() && levels.last() >= depth) {
             navigation += "</navPoint>";
@@ -467,6 +479,8 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
         || b.anchors.size() > 32768)
         return false;
     if (b.titleDepth) {
+        if (xml.isStartElement() && (tag != "p" || !xml.attributes().isEmpty()))
+            b.plainTitle = false;
         if (xml.isCharacters())
             b.title += xml.text().toString();
         if (xml.isEndElement() && tag == "p")
@@ -521,6 +535,7 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
             }
             append(text);
             b.content |= !xml.isWhitespace();
+            b.bodyContent |= !b.titleDepth && !xml.isWhitespace();
         }
         return true;
     }
@@ -541,7 +556,9 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
     // Sections are logical containers. Close a unit only between complete
     // blocks, including in a single long section with no nested chapters.
     if (tag == "section") {
-        if (!b.flush())
+        // Keep introductory headings with their first child, within the usual
+        // fragment limit. A footnote wrapper must end before the next note.
+        if ((b.bodyContent || b.wrapped || b.html.size() >= 48 * 1024) && !b.flush())
             return false;
         auto &parent = b.sections.last();
         ++parent.children;
@@ -578,6 +595,8 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
     if (tag == "section" || tag == "body")
         return true;
     if (tag == "title") {
+        b.titleStart = b.html.size();
+        b.plainTitle = !b.bodyContent && xml.attributes().isEmpty();
         b.titleDepth = path.size();
         b.html += "<h2 id=\"h" + number(++b.titles) + "\">";
         return true;
@@ -588,6 +607,9 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
             href = attr.value().toString();
     if (tag == "image") {
         if (href.startsWith('#')) {
+            if (!b.index && !b.content)
+                b.firstImage = href.mid(1);
+            b.bodyContent = true;
             b.html += "<img src=\"" + key(href.mid(1)) + ".img\"/>";
             b.content = true;
         }
@@ -674,6 +696,20 @@ std::unique_ptr<native::PublicationEndpoint> FictionChapters::finish(const BookP
     }
     for (int i = 0; i < d->levels.size(); ++i)
         d->navigation += "</navPoint>";
+    // The cover binary may follow every section. Only add an opening page
+    // once the image is available and the body does not already open with it.
+    const auto image = key(cover) + ".img";
+    if (!cover.isEmpty() && cover != d->firstImage
+        && s.sizes.value(QString::fromLatin1(image)) > 0) {
+        if (!s.add("cover.xhtml",
+                   "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title></title></head>"
+                   "<body style=\"margin:0;text-align:center\"><img style=\"max-width:100%;max-height:100%\" src=\""
+                           + image + "\"/></body></html>"))
+            return {};
+        d->manifest +=
+                "<item id=\"front\" href=\"cover.xhtml\" media-type=\"application/xhtml+xml\"/>";
+        d->spine.prepend("<itemref idref=\"front\"/>");
+    }
     const auto opf =
             QByteArray("<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"2.0\">"
                        "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>")
