@@ -28,12 +28,8 @@ QString Book::displayTitle() const
 {
     if (!title.isEmpty())
         return title;
-    auto base = name;
-    for (const auto *suffix :
-         { ".kepub.epub", ".epub", ".epub3", ".md", ".markdown", ".txt", ".fb2", ".fb2.zip" })
-        if (base.endsWith(QLatin1String(suffix), Qt::CaseInsensitive))
-            return base.left(base.size() - int(qstrlen(suffix)));
-    return base;
+    const int split = bookExtensionStart(name);
+    return split < 0 ? name : name.left(split);
 }
 
 QString Book::titleText() const

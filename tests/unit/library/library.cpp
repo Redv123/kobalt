@@ -673,7 +673,7 @@ int main(int argc, char **argv)
             QBuffer buffer;
             buffer.setData(bytes);
             buffer.open(QIODevice::ReadOnly);
-            return validTransferBook(buffer);
+            return validTransferBook(buffer, "book.epub");
         };
         require(transferable(epub("A", "B", true)), "Rejected a valid EPUB");
         require(!transferable(

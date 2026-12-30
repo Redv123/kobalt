@@ -36,14 +36,23 @@ constexpr int blockSize = 64 * 1024;
 constexpr qint64 maxBook = 200000000;
 constexpr int idleTimeout = 10 * 60 * 1000;
 
+QByteArray uploadPage()
+{
+    QStringList labels;
+    for (const auto &suffix : localBookExtensions())
+        labels.append(suffix.mid(1).toUpper());
+    return QByteArray(transferPage)
+            .replace("@FORMATS@", labels.join(", ").toUtf8())
+            .replace("@EXTENSIONS@", localBookExtensions().join(',').toUtf8());
+}
+
 QString bookName(const QByteArray &encoded)
 {
     const auto bytes = QByteArray::fromPercentEncoding(encoded);
     const auto name = QString::fromUtf8(bytes);
     if (bytes.size() > 240 || name.toUtf8() != bytes || name != name.trimmed()
         || name.startsWith('.') || name.endsWith(".txt.epub", Qt::CaseInsensitive)
-        || !(name.endsWith(".epub", Qt::CaseInsensitive)
-             || name.endsWith(".epub3", Qt::CaseInsensitive)))
+        || bookExtensionStart(name) <= 0)
         return {};
     for (const auto c : name) {
         if (c.category() == QChar::Other_Control || QStringLiteral("/\\:*?\"<>|").contains(c))
@@ -102,9 +111,7 @@ QString publish(QTemporaryFile &file, const QString &directory, const QString &n
     file.close();
     if (file.error() != QFileDevice::NoError)
         return {};
-    const int split = name.endsWith(".kepub.epub", Qt::CaseInsensitive)
-            ? int(name.size()) - 11
-            : int(name.lastIndexOf('.'));
+    const int split = bookExtensionStart(name);
     for (int i = 1; i <= 9999; ++i) {
         if (cancelled.load())
             return {};
@@ -336,7 +343,7 @@ private:
         if (headers.contains("transfer-encoding"))
             return reply("400 Bad Request", "A file size is required.");
         if (first == "GET / HTTP/1.1")
-            return reply("200 OK", transferPage, true);
+            return reply("200 OK", uploadPage(), true);
         const bool pair = first == "POST /pair HTTP/1.1";
         if (!pair && first != "POST /upload HTTP/1.1")
             return reply("404 Not Found", "Not found.");
@@ -363,7 +370,7 @@ private:
             return reply("413 Content Too Large", "Choose a book of 200 MB or less.");
         const auto name = bookName(headers.value("x-kobalt-name"));
         if (name.isEmpty())
-            return reply("400 Bad Request", "Choose an EPUB or KEPUB with a valid file name.");
+            return reply("400 Bad Request", "Choose a supported book with a valid file name.");
         uploadId = headers.value("x-kobalt-upload");
         if (!uploadId.isEmpty()) {
             if (uploadId.size() != 32 || QByteArray::fromHex(uploadId).toHex() != uploadId)
@@ -422,8 +429,9 @@ private:
             return;
         if (!file->flush() || ::fsync(file->handle()) || !file->seek(0))
             return reply("507 Insufficient Storage", "Could not save this book.");
-        if (!validTransferBook(*file))
-            return reply("422 Unprocessable Content", "Choose a readable, DRM-free EPUB or KEPUB.");
+        if (!validTransferBook(*file, session.status.receiving))
+            return reply("422 Unprocessable Content",
+                         "Choose a readable, DRM-free book in the selected format.");
         if (session.cancelled.load())
             return;
         if (!mounted(session.directory, session.requiredMount))

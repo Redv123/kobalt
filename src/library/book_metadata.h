@@ -19,8 +19,10 @@ inline constexpr QSize coverSize{ 240, 360 };
 inline constexpr int metadataVersion = 2;
 // Read an existing Library thumbnail with a bounded decode size.
 QImage readShelfCover(const QString &path);
-// Check the package and reading order before publishing a received EPUB.
-bool validTransferBook(QIODevice &source);
+// Shared by the shelf, the upload page and the receiver.
+const QStringList &localBookExtensions();
+int bookExtensionStart(const QString &name);
+bool validTransferBook(QIODevice &source, const QString &name);
 // The cover is scaled to fit maxCover; the shelf size unless a caller needs
 // more, as a sleep screen does.
 BookMetadata readBookMetadata(QIODevice &source, QSize maxCover = coverSize);

@@ -181,8 +181,31 @@ Package readPackage(const QByteArray &bytes)
 
 } // namespace
 
-bool validTransferBook(QIODevice &source)
+const QStringList &localBookExtensions()
 {
+    // Opt formats into Wi-Fi explicitly. Match the compound KePub suffix first.
+    static const QStringList extensions{ ".kepub.epub", ".epub", ".epub3", ".fb2",
+                                         ".fb2.zip",    ".txt",  ".md",    ".markdown" };
+    return extensions;
+}
+
+int bookExtensionStart(const QString &name)
+{
+    for (const auto &suffix : localBookExtensions())
+        if (name.endsWith(suffix, Qt::CaseInsensitive))
+            return int(name.size() - suffix.size());
+    return -1;
+}
+
+bool validTransferBook(QIODevice &source, const QString &name)
+{
+    const auto *provider = BookProviders::builtIn().resolve({ name });
+    if (!provider)
+        return false;
+    if (!provider->isLocalEpub())
+        return provider->preview
+                && provider->preview(source, name, {}).result == BookPreview::Result::Ok;
+
     Publication publication;
     QString error;
     if (!publication.inspect(source, &error) || publication.protectedBook())

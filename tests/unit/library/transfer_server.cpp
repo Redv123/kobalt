@@ -1,6 +1,8 @@
 #include "library/transfer_server.h"
+#include "library/book_metadata.h"
 #include "support/main_thread.h"
 #include "check.h"
+#include "../publication/zip_fixture.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -125,6 +127,18 @@ int main(int argc, char **argv)
             "Public page missing or includes credential");
     require(page.contains("pattern=\"[0-9]{4}\"") && page.contains("maxlength=\"4\""),
             "Browser must accept four-digit PINs, including leading zeroes");
+    QStringList expected{ ".kepub.epub" };
+    for (const auto &suffix : kobalt::BookProviders::builtIn().extensions())
+        expected.append('.' + suffix);
+    auto allowed = localBookExtensions();
+    require(page.contains("accept=\"" + allowed.join(',').toUtf8() + "\""),
+            "The file picker must use the receiver's extensions");
+    for (const auto &suffix : allowed)
+        require(page.contains(suffix.mid(1).toUpper().toUtf8()),
+                "Transfer page must advertise accepted extensions");
+    expected.sort();
+    allowed.sort();
+    require(expected == allowed, "Review the transfer allowlist when built-in book formats change");
     client.send("GET / HTTP/1.1\r\nHost: other\r\n\r\n", 403);
     client.send(client.headers("pair", "Origin: http://other\r\n" + client.auth()) + "\r\n", 403);
     client.send(client.headers("pair", "X-Kobalt-Code: invalid\r\n\r\n"), 403);
@@ -142,6 +156,8 @@ int main(int argc, char **argv)
     client.send(client.upload("%00.epub", 1), 400);
     client.send(client.upload("converted.txt.epub", 1), 400);
     client.send(client.upload("a.pdf", 1), 400);
+    client.send(client.upload("a.zip", 1), 400);
+    client.send(client.upload("a.fb2.zip.exe", 1), 400);
     const auto staging = folder + "/.kobalt-transfer";
     require(QDir().mkpath(staging), "Could not create staging fixture");
     QFile orphan(staging + "/upload-aB59cp.part");
@@ -152,6 +168,9 @@ int main(int argc, char **argv)
     unrelated.close();
     client.send(client.upload("a.epub", 4) + "oops", 422);
     require(!orphan.exists() && unrelated.remove(), "Recovery must only remove staged uploads");
+    client.send(client.upload("a.fb2", 4) + "oops", 422);
+    client.send(client.upload("a.fb2.zip", book.size()) + book, 422);
+    client.send(client.upload("a.txt", book.size()) + book, 422);
     require(files(folder).isEmpty() && files(staging).isEmpty(),
             "Rejected upload left a file behind");
 
@@ -203,6 +222,20 @@ int main(int argc, char **argv)
     for (int i = 0; i < 4; ++i)
         next.send(next.headers("pair", "X-Kobalt-Code: invalid\r\n\r\n"), i == 3 ? 429 : 403);
     next.send(next.headers("pair", next.auth()) + "\r\n", 200);
+    const auto upload = [&](const QByteArray &filename, const QByteArray &data) {
+        return next.send(next.upload(filename, data.size()) + data, 201);
+    };
+    upload("notes.TXT", "Привіт");
+    upload("read.md", "# Heading");
+    upload("read.markdown", "# Another heading");
+    const QByteArray fb2 =
+            "<FictionBook><body><section><p>Книга</p></section></body></FictionBook>";
+    upload("book.fb2", fb2);
+    upload("book.FB2.Zip", kobalt::test::zipFixture::zip({ { "book.fb2", fb2 } }, {}, true));
+    const auto revision = kobalt::test::zipFixture::zip({ { "revision.fb2", fb2 } });
+    require(upload("book.FB2.Zip", revision) == "book (2).FB2.Zip"
+                    && readFile(folder + "/book (2).FB2.Zip") == revision,
+            "FB2 ZIP collision split the compound extension");
     server.stop();
     until([&] { return state.stopped; });
     for (int i = 0; i < 10; ++i) {

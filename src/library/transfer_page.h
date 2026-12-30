@@ -133,8 +133,8 @@ footer {border-top: 1px solid var(--line); padding: 17px 24px; text-align: cente
     <p id="warning" role="alert"></p>
   </form>
   <section id="transfer" hidden>
-    <p>DRM-free EPUB and KEPUB<span class="limit">Up to 200 MB each</span></p>
-    <input id="files" type="file" multiple hidden accept=".epub,.epub3,application/epub+zip,application/x-kobo-epub+zip">
+    <p>DRM-free books · @FORMATS@<span class="limit">Up to 200 MB each</span></p>
+    <input id="files" type="file" multiple hidden accept="@EXTENSIONS@">
     <button id="choose" type="button">
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       Choose books
@@ -212,8 +212,10 @@ function enqueue(file) {
     updateTotal();
   }
   if (!file.size || file.size > 200000000) return fail('Choose a book between 1 byte and 200 MB.');
-  if (!/\.epub3?$/i.test(file.name) || /\.txt\.epub$/i.test(file.name))
-    return fail('Choose an EPUB or KEPUB book.');
+  const lower = file.name.toLowerCase();
+  if (lower.startsWith('.') || lower.endsWith('.txt.epub') ||
+      !files.accept.split(',').some(suffix => lower.endsWith(suffix)))
+    return fail('Choose a supported book format.');
   // Retrying a lost reply must identify the same queue item.
   const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
                               n => n.toString(16).padStart(2, '0')).join('');
