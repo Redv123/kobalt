@@ -72,7 +72,7 @@ Formats 26 and 27 can omit whole elements or store incorrect text. Their index d
 
 On opening an older parsed cache, Kobalt updates the optional Gutenberg page-note markers to version 2. Lists and block quotes can continue a labeled note. Source text, IDs and positions do not change.
 
-FictionBook and compressed FictionBook share format 9. Earlier versions lack the layout marks for repeated and adjacent headings and need a fresh parse and page count. Plain text uses format 10 to preserve literal backslashes and opening lines. Both formats reset automatic hyphenation for unstyled text. Their fingerprints include the document name and the UTF-8 bytes sent to Blaze.
+FictionBook and compressed FictionBook share format 9. Earlier versions lack the layout marks for repeated and adjacent headings and need a fresh parse and page count. Plain text uses format 11 to preserve literal backslashes, separators, trailing hyphens and opening lines. Both formats reset automatic hyphenation for unstyled text. Their fingerprints include the document name and the UTF-8 bytes sent to Blaze.
 
 Markdown format 7 records the generated HTML size for memory checks on reopening. It stores a named document fragment for headings and saved source positions. Only the current Markdown format is accepted.
 

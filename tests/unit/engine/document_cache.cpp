@@ -90,6 +90,7 @@ void standaloneTextLayout()
     using namespace kobalt;
     QTemporaryDir directory;
     require(directory.isValid(), "Create standalone layout fixtures");
+    QStringList missing;
     const auto render = [&](const QString &name, const QByteArray &text, const QString &mode,
                             const QString &opening = {}) {
         BookRequest request{ directory.filePath(name) };
@@ -111,15 +112,24 @@ void standaloneTextLayout()
         if (!opening.isEmpty()) {
             require(book.title() == "Notes" && book.author().isEmpty(), "TXT guessed metadata");
             while (!book.prepareSearch()) { }
-            require(!book.searchText(opening, {}, 1).hits.isEmpty(), "TXT lost opening lines");
+            if (book.searchText(opening, {}, 1).hits.isEmpty())
+                missing.append(opening);
         }
         return std::make_pair(book.pages(), book.image(0));
     };
+    render("Notes.txt",
+           "First paragraph " + QByteArray(74, 'a') + "\n\n"
+                   + (QByteArray(90, 'b') + "\n\n").repeated(9),
+           "off", "First paragraph");
+    const QByteArray punctuation = "Literal-\n---\n===\nEnd";
+    for (const auto &literal : { "Literal-", "---", "===" })
+        render("Notes.txt", punctuation, "off", literal);
     render("Notes.txt", "1. Introduction\n\nA note.", "off", "Introduction");
     render("Notes.txt", "Иван Петров. Заметки о поездке\n\nДень первый.", "off", "Петров");
     render("Notes.txt",
            "The Project Gutenberg Etext of Example, by Jane Doe\nImportant header text\n*END* marker\nBody paragraph.",
            "off", "Important header");
+    require(missing.isEmpty(), qPrintable("TXT lost " + missing.join(", ")));
     const auto prose =
             QByteArray("extraordinary internationalization representation ").repeated(60);
     for (const auto &name : { QString("Notes.txt"), QString("Notes.fb2") }) {

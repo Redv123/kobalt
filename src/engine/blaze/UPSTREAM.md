@@ -1993,11 +1993,11 @@ When the build is done, the reader switches to the whole book on a page turn, at
 
 **Summary:** A provider can select the FB2 or text parser for a validated UTF-8 stream. This skips archive and markup detection so short notes and literal HTML remain text.
 
-Blaze skips Palm markup detection and author and title guessing for explicitly selected plain text. The filename supplies the title. This preserves numbered first lines and Gutenberg headers that the automatic importer can consume as metadata. Repeated Windows paths in a Cyrillic note triggered the Palm importer in a local regression test. The importer rereads the file as Windows-1252. Automatic format detection keeps the original heuristic.
+Blaze skips Palm markup detection and author and title guessing for explicitly selected plain text. The filename supplies the title. This preserves numbered first lines and Gutenberg headers that the automatic importer can consume as metadata. Repeated Windows paths in a Cyrillic note triggered the Palm importer in a local regression test. The importer rereads the file as Windows-1252. Automatic format detection keeps the original heuristic. Explicit text preserves separator lines and trailing hyphens. When a short book uses blank lines between paragraphs, the initial queue starts at line zero. Only later refills skip a retained line.
 
 **Code:** [lvdocview.h](crengine/include/lvdocview.h), [lvdocview.cpp](crengine/src/lvdocview.cpp), [lvxml.h](crengine/include/lvxml.h) and [lvxml.cpp](crengine/src/lvxml.cpp).
 
-**Upstream:** The provider selection is not upstream. Reading the pinned source confirmed the Palm heuristic and charset switch.
+**Upstream:** The provider selection is not upstream. Reading the pinned source confirmed the Palm heuristic, charset switch, separator replacement, hyphen removal and unconditional first-line skip. The regression tests exercise these cases in Blaze.
 
 ### A named Markdown document
 
