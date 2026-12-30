@@ -129,7 +129,7 @@ cmake -DSDK=qt5 -DCHANGED_FROM=develop -P cmake/kobo/syntax.cmake
 
 - Git compares the current files directly with the named commit, including staged and unstaged edits. The check also includes untracked files that Git does not ignore. Use `HEAD` for local edits only.
 - Each selected lane checks the changed sources it compiles. The command lists skipped paths. Headers, header templates (`.h.in`), included fragments, `CMakeLists.txt`, CMake scripts under `src/` and files under `cmake/`, `assets/` or `dependencies/` select the full lanes so Ninja can follow dependencies.
-- After editing a header template, rerun `cmake --preset mac` before the syntax check. The checker copies the generated headers from the configured desktop build.
+- The checker compares desktop headers and their template and asset inputs with hashes recorded at configuration. If the record is missing or a header is stale, rerun `cmake --preset mac` or `cmake --preset linux` from the repository root, then retry.
 - If no targets match, the command reports that it checked nothing. Use the full command for integration. Omit `CHANGED_FROM` when passing explicit paths. Unsupported explicit sources are errors.
 
 Only the legacy path copies its SDK headers out of the prepared image into `sdk-headers/` in the [dependency cache](#dependency-cache), so all worktrees share one copy for each image. This needs a running container engine and the image from `cmake/sdk-image.sh`. Later runs do not use the container engine until that image pin or the copy recipe in the script changes. The check never pulls or builds an image.
