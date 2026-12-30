@@ -35,6 +35,7 @@ QByteArray page(int index)
     return "p" + number(index) + ".xhtml";
 }
 
+constexpr int maxSpineItems = 4096;
 constexpr auto providerKey = "fb2:chapters:2";
 // Bump independently of layout policy when the on-disk directory changes.
 constexpr auto directoryVersion = "FB2-directory-1";
@@ -253,7 +254,7 @@ struct Store final : native::PublicationEndpoint
                 return false;
             qint32 first = 0, item = 0, offset = 0;
             in >> first >> item >> offset;
-            if (first < 1 || item < 0 || item >= 4096 || offset < 0)
+            if (first < 1 || item < 0 || item >= maxSpineItems || offset < 0)
                 return false;
             file->paragraphs[section].append(File::Range{ first, item, offset });
         }
@@ -408,7 +409,7 @@ struct FictionChapters::Data
             html += "</div>";
         wrapped = false;
         html += "</body></html>";
-        if (index >= 4096 || !store->add(page(index++), html))
+        if (index >= maxSpineItems || !store->add(page(index++), html))
             return false;
         // Empty sections have no spine item. Commit at most one range for
         // each emitted item, keeping the directory bounded by the spine.
@@ -431,8 +432,7 @@ struct FictionChapters::Data
     void heading()
     {
         const auto text = title.simplified();
-        const bool duplicate =
-                plainTitle && depth == 1 && !bodyTitle.isEmpty() && text == bodyTitle;
+        const bool duplicate = plainTitle && depth > 0 && !bodyTitle.isEmpty() && text == bodyTitle;
         bodyTitle = plainTitle && !depth ? text : QString();
         const auto label = escaped(text);
         title.clear();
@@ -571,7 +571,8 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
     if (tag == "body") {
         b.sections.clear();
         b.sections.append(Data::Section{ QString("/FictionBook[1]/body[%1]").arg(++b.bodies) });
-        b.notes = xml.attributes().value("name") == QStringLiteral("notes");
+        const auto name = xml.attributes().value("name");
+        b.notes = name == QStringLiteral("notes") || name == QStringLiteral("comments");
     }
     if (tag == "p" && path.size() == b.depth + 3 && !b.notes) {
         ++b.sections.last().paragraphs;
@@ -699,7 +700,7 @@ std::unique_ptr<native::PublicationEndpoint> FictionChapters::finish(const BookP
     // The cover binary may follow every section. Only add an opening page
     // once the image is available and the body does not already open with it.
     const auto image = key(cover) + ".img";
-    if (!cover.isEmpty() && cover != d->firstImage
+    if (d->index < maxSpineItems && !cover.isEmpty() && cover != d->firstImage
         && s.sizes.value(QString::fromLatin1(image)) > 0) {
         if (!s.add("cover.xhtml",
                    "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title></title></head>"

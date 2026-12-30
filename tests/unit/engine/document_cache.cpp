@@ -324,13 +324,15 @@ void fictionWindows()
     QByteArray xml =
             "<FictionBook xmlns:l='http://www.w3.org/1999/xlink'><description><title-info>"
             "<book-title>Лес</book-title><coverpage><image l:href='#sun'/></coverpage></title-info></description>"
-            "<body><title><p>Лес</p></title><section><title><p>Лес</p></title>"
-            "<section><title><p>Рассвет <a type='note' l:href='#n'>[1]</a></p></title><p>Солнце вышло из-за туч. <a type='note' l:href='#n'>[1]</a></p>"
-            "<image l:href='#sun'/></section></section><section><title><p>Дорога</p></title>"
+            "<body><title><p>Лес</p></title><section><section><title><p>Лес</p></title>"
+            "<section><title><p>Рассвет <a type='note' l:href='#n'>[1]</a></p></title><p>Солнце вышло из-за туч. <a type='note' l:href='#c'>[2]</a></p>"
+            "<image l:href='#sun'/></section></section></section><section><title><p>Дорога</p></title>"
             "<p>По дороге шли люди.</p><p><emphasis>К вечеру</emphasis></p></section><section><title><p>Вечер</p></title>";
     xml += QByteArray("<p>В саду тихо шумели деревья. Дорога вела к реке.</p>").repeated(26000);
     xml += "</section></body><body name='notes'><title><p>Примечания</p></title><section id='n'><title><p>1</p></title>"
-           "<p>Утренний свет.</p></section></body><binary content-type='image/png' id='sun'>"
+           "<p>Утренний свет.</p></section></body>"
+           "<body name='comments'><title><p>Комментарии</p></title><section id='c'><title><p>2</p></title>"
+           "<p>Послесловие.</p></section></body><binary content-type='image/png' id='sun'>"
             + png.toBase64() + "</binary></FictionBook>";
     setMemorySampleProvider([] { return MemorySample{ 500000, 104096 }; });
     for (bool zipped : { false, true }) {
@@ -397,8 +399,9 @@ void fictionWindows()
                 continue;
             }
             const auto chapters = book.chapters();
-            require(chapters.size() == 5 && chapters[0].title == "Лес"
-                            && chapters[2].title == "Дорога" && chapters[4].title == "Примечания",
+            require(chapters.size() == 6 && chapters[0].title == "Лес"
+                            && chapters[2].title == "Дорога" && chapters[4].title == "Примечания"
+                            && chapters[5].title == "Комментарии",
                     "FictionBook navigation");
             auto first = book.image(book.page());
             bool illustration = false;
@@ -418,6 +421,9 @@ void fictionWindows()
             require(note.kind == LinkKind::Footnote && !note.target.isEmpty()
                             && note.html.contains("Утренний свет"),
                     qPrintable("FictionBook note text: " + note.html));
+            const auto comment = book.linkDetails(links.last().source);
+            require(comment.kind == LinkKind::Footnote && comment.html.contains("Послесловие"),
+                    "FictionBook endnote text");
             const auto firstChapter = book.spineItemOf(book.position());
             require(book.turnInWindow(1), "Turn past the first chapter text");
             const bool separateImage = book.spineItemOf(book.position()) == firstChapter;
@@ -432,7 +438,7 @@ void fictionWindows()
                     "Turn back to first chapter");
             require(book.goTo(note.target)
                             && !book.searchPage("Утренний", book.page()).hits.isEmpty(),
-                    "Follow note to the last section");
+                    "Follow note to its section");
 
             require(book.goTo(legacy) && book.spineItemOf(book.position()) > 10
                             && !book.searchPage("деревья", book.page()).hits.isEmpty(),
