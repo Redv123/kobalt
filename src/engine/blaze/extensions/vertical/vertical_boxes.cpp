@@ -75,7 +75,7 @@ static ldomNode * childWithId(ldomNode *enode, lUInt16 id)
 // The writing mode of a chapter: from its own `html` or `body`, then from the
 // default in the book's metadata. A few books declare it only on the elements
 // inside, so the chapter is also vertical when all its text is.
-// Returns css_wm_inherit for a chapter without a declaration or content.
+// A chapter with only boxes still needs the same axes when opened in isolation.
 int chapterWritingMode(ldomNode *chapter)
 {
     ldomNode * html = childWithId(chapter, el_html);
@@ -90,7 +90,7 @@ int chapterWritingMode(ldomNode *chapter)
         return inherited;
     bool neutral = false;
     const int mode = contentWritingMode(chapter, 0, neutral);
-    return mode == css_wm_inherit && neutral ? css_wm_horizontal_tb : mode;
+    return mode == css_wm_inherit ? css_wm_horizontal_tb : mode;
 }
 
 // The writing mode of the main flow: vertical when any chapter is. Chapters

@@ -1197,6 +1197,17 @@ static void checkMixedBoxes()
             },
             "off", true);
 
+    render("<div id='lr' style='padding-block-start:48px;writing-mode:vertical-lr'><p>甲乙丙</p></div>",
+           "body{writing-mode:vertical-rl}", [&](EngineDocument &reader) {
+               auto *doc = ReaderFootnoteProbe::view(reader).getDocument();
+               auto *box = doc->getNodeById(doc->findAttrValueIndex(U"_doc_fragment_0_ lr"));
+               require(box && box->getStyle()->writing_mode == css_wm_vertical_lr,
+                       "Missing LR box");
+               const auto style = box->getStyle();
+               require(style->padding[0].value > 0 && !style->padding[1].value,
+                       "Logical padding followed the parent column direction");
+           });
+
     // Vertical cells with several columns of text stay inside their own cell, also when the
     // book asks for a table that is longer than the page.
     for (const auto *size : { "auto", "400px" })
