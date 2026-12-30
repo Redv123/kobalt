@@ -1,5 +1,6 @@
 #include "../common/uninstall_marker.h"
 #include "hooks.h"
+#include "bluetooth_veto.h"
 #include "periodic_sync.h"
 #include "hosts/kobo/common/native_event_history.h"
 #include "hosts/kobo/common/native_tile_cover.h"
@@ -36,6 +37,43 @@ bool firmwareSupported()
 } // namespace kobalt::nickel_qt6
 
 using namespace kobalt::nickel_qt6;
+
+extern "C" void *nh_dlhook(void *, const char *, void *);
+
+namespace {
+bool (*nativeBluetoothUp)(const void *);
+quintptr bluetoothCaller = 0;
+
+bool observeBluetoothUp(const void *manager)
+{
+    const bool up = nativeBluetoothUp(manager);
+    if (up
+        && (reinterpret_cast<quintptr>(__builtin_return_address(0)) & ~quintptr(1))
+                == bluetoothCaller)
+        kobalt::observeStandbyVeto("BluetoothManager");
+    return up;
+}
+
+int initializeReaderHooks()
+{
+    const int result = initializeReader();
+    if (result)
+        return result;
+    bluetoothCaller =
+            kobalt::resolveStandbyCaller("_ZN16BluetoothManager8stopScanEv", bluetoothVetoCaller);
+    if (bluetoothCaller) {
+        auto *nickel = dlopen("libnickel.so.1.0.0", RTLD_LAZY | RTLD_NOLOAD);
+        if (nickel) {
+            nativeBluetoothUp = reinterpret_cast<decltype(nativeBluetoothUp)>(
+                    nh_dlhook(nickel, "_ZNK16BluetoothManager2upEv",
+                              reinterpret_cast<void *>(observeBluetoothUp)));
+            dlclose(nickel);
+        }
+    }
+    return result;
+}
+} // namespace
+
 static nh_hook readerHooks[] = {
     { .sym = "_ZN5Event12setExtraDataE4QMapI7QString8QVariantE",
       .sym_new = "kobalt_event_set_extra_data",
@@ -157,6 +195,12 @@ static nh_hook readerHooks[] = {
       .out = nh_symoutptr(kobalt::nativeSuspendDeviceWithAlarm),
       .desc = "Trace native alarm standby calls when diagnostics are enabled",
       .optional = true },
+    { .sym = "_Z12powermanagerv",
+      .sym_new = "kobalt_power_category",
+      .lib = "libnickel.so.1.0.0",
+      .out = nh_symoutptr(kobalt::nativePowerCategory),
+      .desc = "Identify standby vetoes without enabling firmware logging",
+      .optional = true },
     { .sym = "_ZN12PowerManager10canSuspendEv",
       .sym_new = "kobalt_can_suspend",
       .lib = "libnickel.so.1.0.0",
@@ -263,11 +307,11 @@ static nh_info info = { .name = "Kobalt",
                         .uninstall_flag = KOBALT_CONFIG_DIR "/uninstall-now",
                         .uninstall_xflag = KOBALT_CONFIG_DIR "/" KOBALT_UNINSTALL_MARKER,
                         .failsafe_delay = 3 };
-NickelHook(.init = initializeReader, .info = &info, .hook = readerHooks,
+NickelHook(.init = initializeReaderHooks, .info = &info, .hook = readerHooks,
            .uninstall = uninstallReader);
 #else
 static nh_info info = { .name = "Kobalt",
                         .desc = "Native CREngine reader experiment",
                         .failsafe_delay = 3 };
-NickelHook(.init = initializeReader, .info = &info, .hook = readerHooks);
+NickelHook(.init = initializeReaderHooks, .info = &info, .hook = readerHooks);
 #endif
