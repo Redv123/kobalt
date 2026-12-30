@@ -61,8 +61,8 @@ inline QString documentCacheName(const QByteArray &fingerprint)
 // stale image paths and links to the last occurrence of a repeated chapter.
 inline constexpr int epubCacheFormat = 29;
 inline constexpr int markdownCacheFormat = 7;
-inline constexpr int fictionBookCacheFormat = 6;
-inline constexpr int plainTextCacheFormat = 3;
+inline constexpr int fictionBookCacheFormat = 9;
+inline constexpr int plainTextCacheFormat = 10;
 
 inline lUInt32 documentCacheChecksum(const QByteArray &policy, int domVersion, int formatVersion)
 {

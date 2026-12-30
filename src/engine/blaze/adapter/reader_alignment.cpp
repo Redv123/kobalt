@@ -280,6 +280,14 @@ static bool plainFictionBookBlock(ldomNode *node, bool emptyOnly)
     return true;
 }
 
+static ldomNode *skipEmptyFictionBookBlocks(ldomNode *node)
+{
+    while (node && (node->getNodeId() == el_title || node->getNodeId() == el_annotation)
+           && plainFictionBookBlock(node, true))
+        node = node->getUnboxedNextSibling(true);
+    return node;
+}
+
 static void markFictionBookHeading(ldomDocument *document, ldomNode *node)
 {
     const auto hidden = document->getAttrNameIndex("data-kobalt-hidden-fb2");
@@ -290,15 +298,15 @@ static void markFictionBookHeading(ldomDocument *document, ldomNode *node)
     if (node->getNodeId() != el_title)
         return;
     auto *parent = node->getUnboxedParent();
-    auto *section = node->getUnboxedNextSibling(true);
-    if (!parent || parent->getUnboxedFirstChild(true) != node || !section
-        || section->getNodeId() != el_section)
+    auto *section = skipEmptyFictionBookBlocks(node->getUnboxedNextSibling(true));
+    if (!parent || skipEmptyFictionBookBlocks(parent->getUnboxedFirstChild(true)) != node
+        || !section || section->getNodeId() != el_section)
         return;
-    auto *next = section->getUnboxedFirstChild(true);
+    auto *next = skipEmptyFictionBookBlocks(section->getUnboxedFirstChild(true));
     // Untitled sections can group the opening chapter. Stop at the first
     // other element so prose, an epigraph or an illustration stays separate.
     while (next && next->getNodeId() == el_section)
-        next = next->getUnboxedFirstChild(true);
+        next = skipEmptyFictionBookBlocks(next->getUnboxedFirstChild(true));
     if (!next || next->getNodeId() != el_title)
         return;
 

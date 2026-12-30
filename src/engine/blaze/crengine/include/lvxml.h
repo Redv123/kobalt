@@ -353,9 +353,11 @@ class LVTextParser : public LVTextFileBase
 protected:
     LVXMLParserCallback * m_callback;
     bool m_isPreFormatted;
+    bool m_detectTextFormat;
 public:
     /// constructor
-    LVTextParser( LVStreamRef stream, LVXMLParserCallback * callback, bool isPreFormatted );
+    LVTextParser( LVStreamRef stream, LVXMLParserCallback * callback, bool isPreFormatted,
+                  bool detectTextFormat = true );
     /// descructor
     virtual ~LVTextParser();
     /// returns true if format is recognized by parser

@@ -1993,9 +1993,11 @@ When the build is done, the reader switches to the whole book on a page turn, at
 
 **Summary:** A provider can select the FB2 or text parser for a validated UTF-8 stream. This skips archive and markup detection so short notes and literal HTML remain text.
 
-**Code:** [lvdocview.h](crengine/include/lvdocview.h) and [lvdocview.cpp](crengine/src/lvdocview.cpp).
+Blaze skips Palm markup detection and author and title guessing for explicitly selected plain text. The filename supplies the title. This preserves numbered first lines and Gutenberg headers that the automatic importer can consume as metadata. Repeated Windows paths in a Cyrillic note triggered the Palm importer in a local regression test. The importer rereads the file as Windows-1252. Automatic format detection keeps the original heuristic.
 
-**Upstream:** not upstream.
+**Code:** [lvdocview.h](crengine/include/lvdocview.h), [lvdocview.cpp](crengine/src/lvdocview.cpp), [lvxml.h](crengine/include/lvxml.h) and [lvxml.cpp](crengine/src/lvxml.cpp).
+
+**Upstream:** The provider selection is not upstream. Reading the pinned source confirmed the Palm heuristic and charset switch.
 
 ### A named Markdown document
 

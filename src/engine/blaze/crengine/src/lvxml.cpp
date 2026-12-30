@@ -1381,7 +1381,7 @@ public:
         return line->align == la_centered;
     }
     /// checks text format options
-    void detectFormatFlags()
+    void detectFormatFlags(bool detectTextFormat)
     {
         //CRLog::debug("detectFormatFlags() enter");
         formatFlags = tftParaPerLine | tftEmptyLineDelimHeaders; // default format
@@ -1475,7 +1475,7 @@ public:
             }
         }
 
-        if ( pmlTagCount>20 ) {
+        if ( detectTextFormat && pmlTagCount>20 ) {
             formatFlags = tftPML; // Palm markup
             return;
         }
@@ -1611,10 +1611,11 @@ public:
     }
 
     /// check beginning of file for book title, author and series
-    bool DetectBookDescription(LVXMLParserCallback * callback)
+    bool DetectBookDescription(LVXMLParserCallback * callback, bool detectTextFormat)
     {
 
-        if ( !testProjectGutenbergHeader() && !testAuthorDotTitleFormat() ) {
+        // Blaze: an explicitly selected text file owns every line, including headers.
+        if ( !detectTextFormat || (!testProjectGutenbergHeader() && !testAuthorDotTitleFormat()) ) {
             bookTitle = LVExtractFilenameWithoutExtension( file->getFileName() );
             bookAuthors.clear();
 /*
@@ -2666,10 +2667,12 @@ bool LVTextBookmarkParser::Parse()
 // Text file parser
 
 /// constructor
-LVTextParser::LVTextParser( LVStreamRef stream, LVXMLParserCallback * callback, bool isPreFormatted )
+LVTextParser::LVTextParser( LVStreamRef stream, LVXMLParserCallback * callback, bool isPreFormatted,
+                            bool detectTextFormat )
     : LVTextFileBase(stream)
     , m_callback(callback)
     , m_isPreFormatted( isPreFormatted )
+    , m_detectTextFormat( detectTextFormat )
 {
     m_firstPageTextCounter = 300;
 }
@@ -2737,7 +2740,7 @@ bool LVTextParser::Parse()
     LVTextLineQueue queue( this, 2000 );
     queue.ReadLines( 2000 );
     if ( !m_isPreFormatted )
-        queue.detectFormatFlags();
+        queue.detectFormatFlags(m_detectTextFormat);
     // make fb2 document structure
     m_callback->OnTagOpen( NULL, U"?xml" );
     m_callback->OnAttribute( NULL, U"version", U"1.0" );
@@ -2749,7 +2752,7 @@ bool LVTextParser::Parse()
       // DESCRIPTION
       m_callback->OnTagOpenNoAttr( NULL, U"description" );
         m_callback->OnTagOpenNoAttr( NULL, U"title-info" );
-          queue.DetectBookDescription( m_callback );
+          queue.DetectBookDescription( m_callback, m_detectTextFormat );
         m_callback->OnTagClose( NULL, U"title-info" );
       m_callback->OnTagClose( NULL, U"description" );
       // BODY

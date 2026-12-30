@@ -110,7 +110,7 @@ A book over the limit is slow in the same way. The fix for such a book is to sto
 
 ## Cache compatibility
 
-The [EPUB parser format](../storage/caches.md#compatibility-keys) requires a fresh parse of books that can contain the wrong chapter, image, link target, metadata direction or SVG text. These changes apply only to EPUB import. The [rendering policy](../../cmake/cache-policy.cmake) rebuilds page starts for both formats because stylesheet rules, language selection, hyphenation and column direction can change line and page breaks. The style reader accepts earlier records without the optional paint fields. Bookmarks and annotations keep their saved positions.
+The [EPUB parser format](../storage/caches.md#compatibility-keys) requires a fresh parse of books that can contain the wrong chapter, image, link target, metadata direction or SVG text. These changes apply only to EPUB import. The [rendering policy](../../cmake/cache-policy.cmake) rebuilds page starts for all four formats because stylesheet rules, language selection, hyphenation and column direction can change line and page breaks. The style reader accepts earlier records without the optional paint fields. Bookmarks and annotations keep their saved positions.
 
 EPUB, FictionBook, plain text and Markdown have [separate parser formats](../storage/caches.md#compatibility-keys). The Markdown key includes the document name and UTF-8 source. A source change invalidates the parsed document and its page counts.
 

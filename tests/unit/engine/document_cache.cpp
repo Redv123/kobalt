@@ -15,6 +15,7 @@
 #include <lvtinydom.h>
 #include <lvfntman.h>
 #include <lvstream.h>
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -84,13 +85,67 @@ struct DocumentCacheProbe
 } // namespace kobalt
 
 namespace {
+void standaloneTextLayout()
+{
+    using namespace kobalt;
+    QTemporaryDir directory;
+    require(directory.isValid(), "Create standalone layout fixtures");
+    const auto render = [&](const QString &name, const QByteArray &text, const QString &mode,
+                            const QString &opening = {}) {
+        BookRequest request{ directory.filePath(name) };
+        QFile file(request.path);
+        require(file.open(QIODevice::WriteOnly) && file.write(text) == text.size(),
+                "Write fixture");
+        file.close();
+        BookInspection inspection;
+        QString error;
+        auto endpoint =
+                BookProviders::builtIn().resolve(request)->open(request, &inspection, &error);
+        require(bool(endpoint), qPrintable(error));
+        auto factory = endpoint->resources(std::make_shared<SourceLease>());
+        const auto sizes = inspection.publication.sizes();
+        EngineDocument book(test::readerFonts());
+        require(book.openResources(factory(sizes, {}, {}), sizes, QSize(320, 480),
+                                   { { "hyphenation", mode } }, &error),
+                qPrintable(error));
+        if (!opening.isEmpty()) {
+            require(book.title() == "Notes" && book.author().isEmpty(), "TXT guessed metadata");
+            while (!book.prepareSearch()) { }
+            require(!book.searchText(opening, {}, 1).hits.isEmpty(), "TXT lost opening lines");
+        }
+        return std::make_pair(book.pages(), book.image(0));
+    };
+    render("Notes.txt", "1. Introduction\n\nA note.", "off", "Introduction");
+    render("Notes.txt", "Иван Петров. Заметки о поездке\n\nДень первый.", "off", "Петров");
+    render("Notes.txt",
+           "The Project Gutenberg Etext of Example, by Jane Doe\nImportant header text\n*END* marker\nBody paragraph.",
+           "off", "Important header");
+    const auto prose =
+            QByteArray("extraordinary internationalization representation ").repeated(60);
+    for (const auto &name : { QString("Notes.txt"), QString("Notes.fb2") }) {
+        const auto text = name.endsWith(".txt")
+                ? prose
+                : "<FictionBook><description><title-info><lang>en</lang></title-info></description>"
+                  "<body><section><p>"
+                        + prose + "</p></section></body></FictionBook>";
+        const auto off = render(name, text, "off");
+        const auto automatic = render(name, text, "auto");
+        const auto on = render(name, text, "on");
+        require(off.first == automatic.first && samePixels(off.second, automatic.second),
+                qPrintable("Automatic hyphenation changed unstyled " + name));
+        require(off.first != on.first || !samePixels(off.second, on.second),
+                qPrintable("Explicit hyphenation had no effect on " + name));
+    }
+}
+
 void standaloneBooks()
 {
     using namespace kobalt;
     QTemporaryDir directory;
     require(directory.isValid(), "Create document cache");
-    for (const QString &name : { QString("reading.fb2"), QString("reading.FB2.Zip"),
-                                 QString("reading.txt"), QString("short.txt") }) {
+    for (const QString &name :
+         { QString("reading.fb2"), QString("reading.FB2.Zip"), QString("reading.txt"),
+           QString("short.txt"), QString("covered.fb2") }) {
         const bool fb2 = name.contains(".fb2", Qt::CaseInsensitive);
         const bool shortText = name == "short.txt";
         const BookRequest request{ directory.filePath(name) };
@@ -105,15 +160,31 @@ void standaloneBooks()
                         + "</section><section><title><p/></title><section><title><p>Кінець</p></title>"
                           "<p>Край.</p></section></section><section><p>Додаток.</p></section></body></FictionBook>"
                 : QByteArray("<html><body>Literal markup</body></html>\n\n")
+                        + QByteArray("Шлях C:\\notes\\text.txt\n").repeated(12)
                         + QByteArray("Їжак і ґанок. В лесу растёт ёлка.\n\n").repeated(800);
         if (name == "reading.fb2")
             text.replace("<body><title><p/></title>",
-                         "<body><title><p> Початок </p></title><section><section>")
+                         "<body><title><p> Початок </p></title><annotation><p/></annotation>"
+                         "<section><title><p/></title><section>")
                     .replace("</body>", "</section></section></body>");
         if (name == "reading.FB2.Zip")
-            text.replace("<body><title><p/></title>",
-                         "<body><title><p/></title><section><title><p>Частина</p></title>")
-                    .replace("</body>", "</section></body>");
+            text.replace(
+                        "<body><title><p/></title>",
+                        "<body><title><p/></title><section><title><p>Частина</p></title><section><title><p/></title>")
+                    .replace("</body>", "</section></section></body>");
+        const bool covered = name == "covered.fb2";
+        QImage firstPage;
+        if (covered) {
+            QImage cover(24, 36, QImage::Format_RGB32);
+            cover.fill(Qt::red);
+            QBuffer png;
+            require(png.open(QIODevice::WriteOnly) && cover.save(&png, "PNG"), "Encode FB2 cover");
+            text.replace("<FictionBook>", "<FictionBook xmlns:l='http://www.w3.org/1999/xlink'>")
+                    .replace("<lang>", "<coverpage><image l:href='#cover.png'/></coverpage><lang>")
+                    .replace("</FictionBook>",
+                             "<binary id='cover.png' content-type='image/png'>"
+                                     + png.data().toBase64() + "</binary></FictionBook>");
+        }
         // Cross Blaze's automatic swap threshold without adding pages to render.
         if (fb2)
             text.insert(text.indexOf("<body>"), "<!--" + QByteArray(1100 * 1024, 'x') + "-->");
@@ -162,7 +233,17 @@ void standaloneBooks()
                         "FB2 section titles did not reach Contents");
             }
             while (!document.prepareSearch()) { }
-            if (fb2)
+            if (covered) {
+                const auto embedded = document.coverImage(QSize(120, 160));
+                require(embedded.size() == QSize(24, 36) && qRed(embedded.pixel(0, 0)) > 240
+                                && qGreen(embedded.pixel(0, 0)) < 10,
+                        "Missing embedded FB2 cover");
+                if (!pass)
+                    firstPage = document.image(0);
+                else
+                    require(!firstPage.isNull() && samePixels(firstPage, document.image(0)),
+                            "FB2 cover page changed after restore");
+            } else if (fb2)
                 require(document.searchPage("Початок", 0).hits.size() == 1
                                 && (!name.endsWith(".Zip")
                                     || !document.searchPage("Частина", 0).hits.isEmpty())
@@ -172,14 +253,17 @@ void standaloneBooks()
             require(!document.searchText("ґанок", {}, 5).hits.isEmpty(), "Missing Ukrainian text");
             require(!document.searchText("ёлка", {}, 5).hits.isEmpty(), "Missing Russian text");
             if (!fb2)
-                require(!document.searchText("<html>", {}, 5).hits.isEmpty(),
-                        "Interpreted TXT as HTML");
+                require(!document.searchText("<html>", {}, 5).hits.isEmpty()
+                                && !document.searchText("Шлях", {}, 5).hits.isEmpty()
+                                && !document.searchText("C:\\notes\\text.txt", {}, 5)
+                                            .hits.isEmpty(),
+                        "Lost literal markup or Windows paths in UTF-8 TXT");
             if (pass > 0) {
                 require(document.openedFromCache() == (pass == 1),
                         qPrintable("Unexpected document cache result for " + name));
-                // Format 5 missed titles inside untitled wrappers.
+                // Format 6 used automatic hyphenation.
                 if (pass == 1 && name == "reading.fb2")
-                    legacy = std::make_unique<DocumentCacheProbe>(document, 5);
+                    legacy = std::make_unique<DocumentCacheProbe>(document, 6);
                 require(document.page() > 0, "Lost standalone position");
             } else {
                 position = document.pageStart(document.pages() / 2);
@@ -984,6 +1068,7 @@ int main(int argc, char **argv)
     nodeSaveYields();
     wholeBookBuild(bytes, false);
     wholeBookBuild(bytes, true);
+    standaloneTextLayout();
     standaloneBooks();
     markdownDocuments();
     {
