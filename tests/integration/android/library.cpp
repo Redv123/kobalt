@@ -1,5 +1,6 @@
 #include "hosts/android/library_files.h"
 #include "hosts/android/library_open.h"
+#include "publication/whole_book_memory.h"
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -29,7 +30,26 @@ private slots:
         QVERIFY(copy.write("# Morning\n") > 0);
         copy.close();
         library::Store store(root.filePath("profile"), std::make_shared<library::LocalSource>());
-        QVERIFY(store.addBook(copy.fileName(), "Morning.MD"));
+        bool accepted = false;
+        QVERIFY(!store.addBook(copy.fileName(), "Morning.MD", [] { return false; }));
+        QVERIFY(!store.index().books.contains(copy.fileName()));
+        QFile invalid(root.filePath("bad.fb2"));
+        QVERIFY(invalid.open(QIODevice::WriteOnly));
+        QVERIFY(invalid.write("invalid") > 0);
+        invalid.close();
+        const auto claim = [&] {
+            accepted = true;
+            return true;
+        };
+        QVERIFY(!store.addBook(invalid.fileName(), "Invalid.fb2", claim));
+        QVERIFY(!accepted && !store.index().books.contains(invalid.fileName()));
+        setMemorySampleProvider([] { return MemorySample{ 500000, 100000 }; });
+        const bool importedUnderPressure = store.addBook(copy.fileName(), "Morning.MD", claim);
+        setMemorySampleProvider({});
+        QVERIFY(!importedUnderPressure && !accepted
+                && !store.index().books.contains(copy.fileName()));
+        QVERIFY(store.addBook(copy.fileName(), "Morning.MD", claim));
+        QVERIFY(accepted);
         QCOMPARE(store.index().books.value(copy.fileName()).displayTitle(), "Morning");
         QVERIFY(store.addBook(copy.fileName(), "Evening"));
         QCOMPARE(store.index().books.value(copy.fileName()).displayTitle(), "Evening");

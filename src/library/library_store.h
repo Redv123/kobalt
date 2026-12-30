@@ -86,7 +86,10 @@ public:
     void removeFolder(const QString &key);
     // Adds a local file opened on its own. Returns false for a file that is
     // not an unprotected EPUB.
-    bool addBook(const QString &path, const QString &sourceName = {});
+    // An importer can still cancel while metadata is being read. Claim its
+    // copy only after validation, before publishing the entry.
+    bool addBook(const QString &path, const QString &sourceName = {},
+                 const std::function<bool()> &accept = {});
     void removeBook(const QString &key);
     void setMark(const QString &key, Book::Mark mark);
     void setOpened(const QString &key);

@@ -79,6 +79,13 @@ public final class LibraryFilesTest {
                 () -> new ByteArrayInputStream(large), () -> true) && Files.size(folderNote) == large.length,
                 "Folder Markdown truncated");
         PickerDelivery picker = new PickerDelivery();
+        check(LibraryFiles.importExtension("book.FB2", "text/xml").equals(".fb2"), "XML provider");
+        LibraryFiles.Import rejected = LibraryFiles.importBook(books, "Bad.fb2", "application/octet-stream",
+                null, () -> new ByteArrayInputStream(new byte[]{1, 2, 3}), () -> true);
+        long rejection = picker.beginImport();
+        check(picker.stageImport(rejection, () -> { throw new AssertionError("Accepted invalid book"); },
+                rejected::discard) && picker.finishBook(rejection, false) && !rejected.file.exists(),
+                "Failed validation discards the new private copy");
         String[] syncName = { "book.epub" };
         long direct = picker.beginImport();
         check(picker.stageImport(direct, () -> syncName[0] = "book.epub3", reused::discard), "Stage reimport");
