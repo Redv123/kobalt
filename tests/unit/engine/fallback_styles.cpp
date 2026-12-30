@@ -16,17 +16,76 @@
 #include <cstring>
 
 namespace {
-std::vector<lUInt32> shapedPixels(LVFontRef font, const lString32 &text)
+using Run = std::pair<LVFontRef, lString32>;
+
+std::vector<lUInt32> shapedRuns(std::initializer_list<Run> runs)
 {
     LVColorDrawBuf buffer(512, 160, 32);
     buffer.Clear(0xffffff);
     buffer.SetTextColor(0);
-    font->DrawTextString(&buffer, 0, 100 - font->getBaseline(), text.c_str(), text.length(), U'?');
+    int x = 0;
+    for (const auto &[font, text] : runs)
+        x += font->DrawTextString(&buffer, x, 100 - font->getBaseline(), text.c_str(),
+                                  text.length(), U'?');
     std::vector<lUInt32> pixels;
     for (int y = 0; y < buffer.GetHeight(); ++y)
         for (int x = 0; x < buffer.GetWidth(); ++x)
             pixels.push_back(buffer.GetPixel(x, y));
     return pixels;
+}
+
+std::vector<lUInt32> shapedPixels(LVFontRef font, const lString32 &text)
+{
+    return shapedRuns({ { font, text } });
+}
+
+void scriptFallbacks()
+{
+    for (const bool italic : { false, true }) {
+        for (const int weight : { 400, 700 }) {
+            const auto select = [&](const char *name) {
+                const auto font =
+                        fontMan->GetFont(48, weight, italic, css_ff_serif, lString8(name));
+                require(!font.isNull() && font->getTypeFace() == name, "Missing script fixture");
+                return font;
+            };
+            const auto libron = select("Libron");
+            const auto sourcerer = select("Sourcerer");
+            const auto noto = select("Noto Serif");
+            const lString32 word(U"ЇжакЁж");
+            require(!libron->hasOwnGlyph(U'Ж') && sourcerer->hasOwnGlyph(U'Ж')
+                            && !sourcerer->hasOwnGlyph(U'Ӿ') && noto->hasOwnGlyph(U'Ӿ'),
+                    "Cyrillic coverage of the fallback fixtures changed");
+            require(shapedPixels(libron, word) == shapedPixels(sourcerer, word)
+                            && shapedPixels(libron, word) != shapedPixels(noto, word)
+                            && libron->getTextWidth(word.c_str(), word.length())
+                                    == sourcerer->getTextWidth(word.c_str(), word.length()),
+                    "Cyrillic fallback must preserve style and measurement");
+            require(shapedPixels(libron, lString32(U"Ӿ")) == shapedPixels(noto, lString32(U"Ӿ")),
+                    "Missing extended Cyrillic must continue to Noto Serif");
+            const lString32 cyr(U"Жу\u0301"), greek(U"Ω"), tail(U"Ї");
+            const auto mixed = cyr + greek + tail;
+            require(shapedPixels(libron, mixed)
+                                    == shapedRuns({ { sourcerer, cyr },
+                                                    { noto, greek },
+                                                    { sourcerer, tail } })
+                            && libron->getTextWidth(mixed.c_str(), mixed.length())
+                                    == sourcerer->getTextWidth(cyr.c_str(), cyr.length())
+                                            + noto->getTextWidth(greek.c_str(), 1)
+                                            + sourcerer->getTextWidth(tail.c_str(), 1),
+                    "Adjacent Greek and Cyrillic clusters must use the same faces for layout and paint");
+            lUInt16 widths[10]{};
+            lUInt8 flags[10]{};
+            const int limit = sourcerer->getTextWidth(U"іііііііі", 8) + noto->getTextWidth(U"Ω", 1);
+            require(libron->measureText(U"ііііііііΩW", 10, widths, flags, limit, U'?', nullptr, 0,
+                                        false)
+                                    == 9
+                            && widths[8] == limit,
+                    "Placeholder widths must not send Greek to the Cyrillic fallback");
+            require(libron->measureText(U"ЖΩ", 2, widths, flags, 1, U'?', nullptr, 0, false) == 0,
+                    "No fallback glyph fits in one pixel");
+        }
+    }
 }
 
 // Renames a feature in the GSUB feature list, so that a test can remove one feature from a font.
@@ -180,7 +239,7 @@ int main(int argc, char **argv)
     };
 
     for (const auto &sample :
-         { Sample{ "Noto Serif", "NotoSerif", U'Ж', true },
+         { Sample{ "Sourcerer", "Sourcerer", U'Ж', true },
            Sample{ "Noto Serif", "NotoSerif", U'Ω', true },
            Sample{ "Noto Naskh Arabic", "NotoNaskhArabic", U'ع', false },
            Sample{ "Noto Serif Hebrew", "NotoSerifHebrew", U'ש', false },
@@ -313,6 +372,7 @@ int main(int argc, char **argv)
             "A variation selector moved a symbol to the emoji font");
     require(shapedPixels(primary, lString32(U"\uF7A1")) == shapedPixels(cjk, lString32(U"?")),
             "An unknown character is not a question mark");
+    scriptFallbacks();
     uncasedSmallCaps("Noto Serif Hebrew", lString32(U"ש"));
     uncasedSmallCaps("Noto Serif Devanagari", lString32(U"ह"));
     embeddedSmallCaps();

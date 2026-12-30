@@ -617,6 +617,19 @@ static lChar32 getReplacementChar(lUInt32 code, bool * can_be_ignored = NULL) {
 
 
 #if USE_HARFBUZZ==1
+// Blaze: only consult this list at the start of a missing HarfBuzz cluster.
+// The book language need not match the script of the passage.
+static const char * scriptFallbackFamily(lChar32 ch) {
+    static constexpr struct { hb_script_t script; const char *family; } preferences[] = {
+        { HB_SCRIPT_CYRILLIC, "Sourcerer" },
+    };
+    const auto script = hb_unicode_script(hb_unicode_funcs_get_default(), ch);
+    for (const auto &preference : preferences)
+        if (preference.script == script)
+            return preference.family;
+    return nullptr;
+}
+
 bool isHBScriptCursive( hb_script_t script ) {
     // https://github.com/harfbuzz/harfbuzz/issues/64
     // From https://android.googlesource.com/platform/frameworks/minikin/
@@ -1815,6 +1828,9 @@ protected:
     kerning_mode_t _kerningMode;
     bool           _fallbackFontIsSet;
     LVFontRef      _fallbackFont;
+    LVFontRef      _scriptFallback;
+    const char *   _scriptFamily = nullptr;
+    bool           _scriptNominal = false;
     bool           _nextFallbackFontIsSet;
     LVFontRef      _nextFallbackFont;
     LVFontRef      _DecimalListItemFont;
@@ -1921,6 +1937,10 @@ public:
 
 
     void clearFontRefs( const LVFont *ptr ) override {
+        if ( _scriptFallback.get() == ptr ) {
+            _scriptFallback.Clear();
+            _scriptFamily = nullptr;
+        }
         if ( _fallbackFont.get() == ptr ) {
             _fallbackFontIsSet = false;
             _fallbackFont.Clear();
@@ -1936,6 +1956,8 @@ public:
     }
 
     void clearFontRefs() override {
+        _scriptFallback.Clear();
+        _scriptFamily = nullptr;
         _fallbackFontIsSet = false;
         _fallbackFont.Clear();
         _nextFallbackFontIsSet = false;
@@ -1947,6 +1969,8 @@ public:
     // fallback font support
     /// set fallback font for this font
     void setFallbackFont( LVFontRef font ) override {
+        _scriptFallback.Clear();
+        _scriptFamily = nullptr;
         _fallbackFont = font;
         _fallbackFontIsSet = !font.isNull();
         clearCache();
@@ -1975,6 +1999,35 @@ public:
         }
         _fallbackFontIsSet = true;
         return _fallbackFont;
+    }
+
+    // Blaze: prefer a bundled face once, before the general fallback chain.
+    // It isn't a member of that chain, so a missing cluster on that face
+    // restarts at the general fallback without another script lookup.
+    LVFontRef missingFont(lChar32 ch, bool isFallback, bool nominal = false) {
+        if (isFallback)
+            return getNextFallbackFont(nominal);
+        LVFontRef general = getFallbackFont(nominal);
+#if USE_HARFBUZZ==1
+        const char *family = scriptFallbackFamily(ch);
+        if (!family || general.isNull() || general->getTypeFace() != "Noto Serif")
+            return general;
+        if (_scriptFamily != family || _scriptNominal != nominal) {
+            _scriptFamily = family;
+            _scriptNominal = nominal;
+            LVFontRef face = fontMan->GetFont(_size, requestedFallbackWeight(), _italic != 0,
+                                              css_ff_serif, lString8(family), 0, -1);
+            // GetFont can substitute a different family if the asset is absent.
+            if (face.get() == this || (!face.isNull() && face->getTypeFace() != family))
+                face.Clear();
+            if (!nominal && fontMan->GetFallbackFontSizesAdjusted())
+                face = getVisuallyAdjustedOtherFont(face);
+            _scriptFallback = face;
+        }
+        if (!_scriptFallback.isNull())
+            return _scriptFallback;
+#endif
+        return general;
     }
 
     /// set next fallback font for this font (for when used as a fallback font)
@@ -3105,7 +3158,7 @@ public:
         else {
             glyph_index = getCharIndex( code, 0 );
             if ( glyph_index==0 ) {
-                LVFontRef fallback = is_fallback ? getNextFallbackFont() : getFallbackFont();
+                LVFontRef fallback = missingFont(code, is_fallback);
                 if ( !fallback ) {
                     // No fallback
                     glyph_index = getCharIndex( code, def_char );
@@ -3307,7 +3360,7 @@ public:
         else {
             glyph_index = getCharIndex( code, 0 );
             if ( glyph_index==0 ) {
-                LVFontRef fallback = is_fallback ? getNextFallbackFont() : getFallbackFont();
+                LVFontRef fallback = missingFont(code, is_fallback);
                 if ( !fallback ) {
                     // No fallback
                     glyph_index = getCharIndex( code, '?' );
@@ -3450,7 +3503,7 @@ public:
     bool getGlyphExtraMetric( glyph_extra_metric_t metric, lUInt32 code, int & value, bool scaled_to_px, lChar32 def_char=0, bool is_fallback=false ) override {
         int glyph_index = getCharIndex( code, 0 );
         if ( glyph_index==0 ) {
-            LVFontRef fallback = is_fallback ? getNextFallbackFont() : getFallbackFont();
+            LVFontRef fallback = missingFont(code, is_fallback);
             if ( !fallback ) {
                 // No fallback
                 glyph_index = getCharIndex( code, def_char );
@@ -3834,7 +3887,11 @@ public:
                     if (hcl <= t) {
                         int advance = 0;
                         lInt32 advance_64 = 0;
-                        if ( glyph_info[hg].codepoint != 0 ) { // Codepoint found in this font
+                        // Blaze: two adjacent missing clusters can need different faces.
+                        // Finish the old run just as we do for a supported glyph.
+                        if ( glyph_info[hg].codepoint != 0 ||
+                                (t_notdef_start >= 0 && hcl > cur_cluster && !is_fallback_font &&
+                                 scriptFallbackFamily(text[t_notdef_start]) != scriptFallbackFamily(text[t])) ) {
                             #ifdef DEBUG_MEASURE_TEXT
                                 printf("(found cp=%x) ", glyph_info[hg].codepoint);
                             #endif
@@ -3863,7 +3920,8 @@ public:
                                         fb_hints &= ~LFNT_HINT_ENDS_PARAGRAPH;
                                     lUInt16 last_good_width = t_notdef_start > 0 ? widths[t_notdef_start-1] : 0;
                                     lUInt16 chars_notdef_len = t_notdef_end - t_notdef_start;
-                                    lUInt16 chars_measured = fallback->measureText( text + t_notdef_start, chars_notdef_len,
+                                    LVFontRef runFont = missingFont(text[t_notdef_start], is_fallback_font, is_vertical_subst);
+                                    lUInt16 chars_measured = runFont->measureText( text + t_notdef_start, chars_notdef_len,
                                                     widths + t_notdef_start, flags + t_notdef_start,
                                                     max_width - last_good_width, def_char, lang_cfg, letter_spacing, allow_hyphenation,
                                                     fb_hints );
@@ -3876,7 +3934,7 @@ public:
                                         widths[tn] += last_good_width;
                                     }
                                     // And fix our current width
-                                    cur_width = widths[lastFitChar-1];
+                                    cur_width = lastFitChar ? widths[lastFitChar-1] : 0;
                                     prev_width = cur_width;
                                     cur_width_64 = cur_width * 64;
                                     #ifdef DEBUG_MEASURE_TEXT
@@ -3894,8 +3952,9 @@ public:
                                     #endif
                                 }
                                 t_notdef_start = -1;
-                                // And go on with the found glyph now that we fixed what was before
                             }
+                        }
+                        if ( glyph_info[hg].codepoint != 0 ) {
                             // Glyph found in this font
                             if ( is_vertical ) {
                                 if ( glyph_pos[hg].y_advance )
@@ -4023,7 +4082,10 @@ public:
                 #endif
                 prev_width = cur_width;
 
-                // (Not sure about how that max_width limit could play and if it could mess things)
+                // Blaze: placeholder advances can exceed the limit before the
+                // actual fallback does. Resolve this run at its cluster boundary.
+                if (t_notdef_start >= 0 && has_fallback_font)
+                    continue;
                 if (cur_width > max_width) {
                     if (lastFitChar < hcl + 7)
                         break;
@@ -4047,7 +4109,8 @@ public:
                         fb_hints &= ~LFNT_HINT_BEGINS_PARAGRAPH;
                     lUInt16 last_good_width = t_notdef_start > 0 ? widths[t_notdef_start-1] : 0;
                     lUInt16 chars_notdef_len = t_notdef_end - t_notdef_start;
-                    lUInt16 chars_measured = fallback->measureText( text + t_notdef_start, chars_notdef_len,
+                    LVFontRef runFont = missingFont(text[t_notdef_start], is_fallback_font, is_vertical_subst);
+                    lUInt16 chars_measured = runFont->measureText( text + t_notdef_start, chars_notdef_len,
                                     widths + t_notdef_start, flags + t_notdef_start,
                                     max_width - last_good_width, def_char, lang_cfg, letter_spacing, allow_hyphenation,
                                     fb_hints );
@@ -4056,7 +4119,7 @@ public:
                         widths[tn] += last_good_width;
                     }
                     // And add all that to our current width
-                    cur_width = widths[lastFitChar-1];
+                    cur_width = lastFitChar ? widths[lastFitChar-1] : 0;
                     cur_width_64 = cur_width * 64;
                     #ifdef DEBUG_MEASURE_TEXT
                         printf("MTHB ### measured past failures at EOT > W= %d\n[...]", cur_width);
@@ -4300,7 +4363,7 @@ public:
         //FONT_GUARD
         FT_UInt ch_glyph_index = getCharIndex( ch, 0 );
         if ( ch_glyph_index==0 ) {
-            LVFontRef fallback = is_fallback ? getNextFallbackFont() : getFallbackFont();
+            LVFontRef fallback = missingFont(ch, is_fallback);
             if ( !fallback ) {
                 // No fallback
                 ch_glyph_index = getCharIndex( ch, def_char );
@@ -5317,6 +5380,14 @@ public:
                     int hg3 = hg2+1;
                     while ( hg3 < glyph_count ) {
                         int hcl3 = glyph_info[hg3].cluster;
+                        // Blaze: use the same cluster boundaries as measureText().
+                        if (!is_fallback_font && hclgood < 0 && hcl3 != hclbad &&
+                                scriptFallbackFamily(text[hcl]) != scriptFallbackFamily(text[hcl3])) {
+                            if (!is_rtl)
+                                fb_t_end = hcl3;
+                            hg2++;
+                            break;
+                        }
                         if ( hclgood >=0 && hcl3 != hclgood ) {
                             // Found a complete cluster
                             // We can draw hg > hg2-1 with fallback font
@@ -5366,6 +5437,7 @@ public:
                 }
                 // Draw glyphs from hg to hg2 excluded
                 if (draw_with_fallback) {
+                    LVFontRef runFont = missingFont(text[fb_t_start], is_fallback_font, is_vertical_draw);
                     #ifdef DEBUG_DRAW_TEXT
                         printf("[...]\nDTHB ### drawing past notdef with fallback font %d>%d ", hg, hg2);
                         printf(" => %d > %d\n", fb_t_start, fb_t_end);
@@ -5387,10 +5459,10 @@ public:
                     // baseline delta moves only the fallback glyph layer.
                     int fb_y = is_vertical_draw
                         ? y
-                        : y + _baseline - fallback->getBaseline();
+                        : y + _baseline - runFont->getBaseline();
                     if ( is_vertical_draw ) {
                         ltext_vert_fallback_size_sample_count++;
-                        int size_diff = fallback->getSize() - _size;
+                        int size_diff = runFont->getSize() - _size;
                         if ( size_diff < 0 )
                             size_diff = -size_diff;
                         if ( size_diff > 0 ) {
@@ -5403,7 +5475,7 @@ public:
                     // rotates its own run, so give it the same baseline in the column.
                     int fb_x = x;
                     if ( is_render_rotate ) {
-                        fb_x = x0 + (_height - _baseline) - (fallback->getHeight() - fallback->getBaseline());
+                        fb_x = x0 + (_height - _baseline) - (runFont->getHeight() - runFont->getBaseline());
                         fb_y = y + (x - x0);
                     }
                     bool fb_addHyphen = false; // will be added by main font
@@ -5411,10 +5483,12 @@ public:
                     int fb_len = fb_t_end - fb_t_start;
                     // (width and text_decoration_back_gap are only used for
                     // text decoration, that we dropped: no update needed)
-                    int fb_advance = fallback->DrawTextString( buf, fb_x, fb_y,
+                    int fb_advance = runFont->DrawTextString( buf, fb_x, fb_y,
                        fb_text, fb_len,
                        def_char, palette, fb_addHyphen, lang_cfg, fb_flags, letter_spacing,
                        width, text_decoration_back_gap, target_w, target_h, svg_collector );
+                    if (is_rtl)
+                        fb_t_end = fb_t_start;
                     if (is_vertical_draw)
                         y += fb_advance;
                     else

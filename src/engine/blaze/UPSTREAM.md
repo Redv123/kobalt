@@ -768,6 +768,16 @@ Zero follows CSS. Ordinary text and Bold Reading use the same width and optical 
 
 **Upstream:** not upstream. Upstream follows the CSS `font-optical-sizing` property and has no reader setting.
 
+### Script preferences for missing glyphs
+
+Blaze tries Sourcerer for missing Cyrillic clusters before the general Noto Serif chain. The selected face keeps every cluster it can shape. The same preference applies to untagged passages and to quotations in a different language from the book.
+
+Both measurement and drawing end a run of missing glyphs when the next HarfBuzz cluster needs a different fallback. A Greek letter next to a Cyrillic word can then use Noto Serif even if Sourcerer includes that particular Greek glyph. A preferred face with gaps delegates to the ordinary chain. The cache keeps the selected weight, slant and sizing mode.
+
+**Code:** `scriptFallbackFamily`, `LVFreeTypeFace::missingFont`, `measureText` and `DrawTextString` in [lvfntman.cpp](crengine/src/lvfntman.cpp). [Fallback style tests](../../../tests/unit/engine/fallback_styles.cpp) compare adjacent scripts with separately rendered runs.
+
+**Upstream:** Kobalt-specific policy for its bundled faces.
+
 ### Reader policy for light font weights
 
 **Summary:** Kobalt renders requests below regular at regular weight when it replaces a publisher font. Publisher Fonts keeps the book's weights for a named font that resolves. A reader preference can also normalize those weights and set a regular minimum for the selected variable weight.
