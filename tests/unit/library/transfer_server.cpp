@@ -132,8 +132,10 @@ int main(int argc, char **argv)
     for (const auto &suffix : kobalt::BookProviders::builtIn().extensions())
         expected.append('.' + suffix);
     auto allowed = localBookExtensions();
-    require(page.contains("accept=\"" + allowed.join(',').toUtf8() + "\""),
-            "The file picker must use the receiver's extensions");
+    require(page.contains("data-extensions=\"" + allowed.join(',').toUtf8() + "\"")
+                    && page.contains("accept=\"" + allowed.join(',').toUtf8() + ",.zip,")
+                    && page.contains("application/epub+zip") && page.contains("application/zip"),
+            "Browser picker hints must not broaden the receiver's allowlist");
     for (const auto &suffix : allowed)
         require(page.contains(suffix.mid(1).toUpper().toUtf8()),
                 "Transfer page must advertise accepted extensions");
@@ -176,6 +178,20 @@ int main(int argc, char **argv)
     client.send(client.upload("a.fb2", 4) + "oops", 422);
     client.send(client.upload("a.fb2.zip", book.size()) + book, 422);
     client.send(client.upload("a.txt", book.size()) + book, 422);
+    const auto legacy = QByteArray("<?xml version='1.0' encoding='windows-1251'?>")
+            + "<FictionBook><body><section><p>" + QByteArray(700, '\xca')
+            + "</p></section></body></FictionBook>";
+    const auto zipped = kobalt::test::zipFixture::zip(
+            { { "book.fb2",
+                QByteArray("<FictionBook><body><section><p>") + QByteArray(2048, 'a')
+                        + "</p></section></body></FictionBook>" } },
+            {}, true);
+    kobalt::setMemorySampleProvider([] { return kobalt::MemorySample{ 500000, 100007 }; });
+    require(client.send(client.upload("a.fb2", legacy.size()) + legacy, 413).contains("memory")
+                    && client.send(client.upload("a.fb2.zip", zipped.size()) + zipped, 413)
+                               .contains("memory"),
+            "Expanded documents must report memory pressure instead of invalid content");
+    kobalt::setMemorySampleProvider({});
     require(files(folder).isEmpty() && files(staging).isEmpty(),
             "Rejected upload left a file behind");
 

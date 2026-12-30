@@ -135,7 +135,7 @@ footer {border-top: 1px solid var(--line); padding: 17px 24px; text-align: cente
   <section id="transfer" hidden>
     <p>DRM-free books · @FORMATS@<span class="limit">Up to 200 MB each</span></p>
     <p>Markdown, TXT and FB2 must also fit in the reader’s available memory.</p>
-    <input id="files" type="file" multiple hidden accept="@EXTENSIONS@">
+    <input id="files" type="file" multiple hidden data-extensions="@EXTENSIONS@" accept="@EXTENSIONS@,.zip,application/zip,application/epub+zip,application/x-kobo-epub+zip,application/x-fictionbook+xml,text/markdown,text/x-markdown,text/plain">
     <button id="choose" type="button">
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       Choose books
@@ -215,7 +215,7 @@ function enqueue(file) {
   if (!file.size || file.size > 200000000) return fail('Choose a book between 1 byte and 200 MB.');
   const lower = file.name.toLowerCase();
   if (lower.startsWith('.') || lower.endsWith('.txt.epub') ||
-      !files.accept.split(',').some(suffix => lower.endsWith(suffix)))
+      !files.dataset.extensions.split(',').some(suffix => lower.endsWith(suffix)))
     return fail('Choose a supported book format.');
   // Retrying a lost reply must identify the same queue item.
   const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)),

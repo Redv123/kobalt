@@ -438,7 +438,11 @@ private:
             return;
         if (!file->flush() || ::fsync(file->handle()) || !file->seek(0))
             return reply("507 Insufficient Storage", "Could not save this book.");
-        if (!validTransferBook(*file, session.status.receiving))
+        const auto result = inspectTransferBook(*file, session.status.receiving);
+        if (result == BookPreview::Result::Deferred)
+            return reply("413 Content Too Large",
+                         "This document exceeds the reader's available memory.");
+        if (result != BookPreview::Result::Ok)
             return reply("422 Unprocessable Content",
                          "Choose a readable, DRM-free book in the selected format.");
         if (session.cancelled.load())
