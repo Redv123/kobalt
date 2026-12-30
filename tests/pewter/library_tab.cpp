@@ -652,6 +652,18 @@ void checkLibrary(const QString &fixtures, bool usb, DisableLibrary disable = Di
     require(start->dismissModal(), "dismiss the unavailable recent book notice");
     session.openNativeBook = {};
 
+    // A My Books entry can reach the document reader before the scan sees it.
+    const auto textPath = root + "/new #1.txt";
+    QFile text(textPath);
+    require(text.open(QIODevice::WriteOnly)
+                    && text.write(QByteArray("New plain text book.\n\n").repeated(150)) > 0,
+            "Create an unindexed local document");
+    text.close();
+    session.openDocument(textPath);
+    waitFor([&] { return reading(textPath); }, "open the original text with its local identity");
+    session.reader()->close();
+    waitFor([&] { return session.idle() && start->isVisible(); }, "return from My Books text");
+
     auto *view = start->library();
     auto *more = view->findChild<QAbstractButton *>("libraryMore");
     require(more && more->isVisible(), "Library More button");

@@ -140,6 +140,7 @@ LibrarySession::LibrarySession(storage::Paths paths, EngineFontInputs fonts, QSt
     connect(&controller, &ReaderLifecycleController::opened, this, [this] {
         // A book chosen while the last one drained opens without a close in
         // between. The last book's progress is saved by now.
+        documentFallback = {};
         shell::recordLibraryProgress(controller, store, openedKey);
         returnedEarly = false;
         const auto &path = controller.path();
@@ -178,6 +179,7 @@ LibrarySession::LibrarySession(storage::Paths paths, EngineFontInputs fonts, QSt
         failed = true;
         if (libraryEnabled && !libraryEnabled())
             return;
+        documentFallback = {};
         start->showLibraryError(error);
         stack->setCurrentWidget(start);
         delete std::exchange(switchFrame, nullptr);
@@ -325,7 +327,16 @@ bool LibrarySession::openBook(const QString &path, const QString &position,
         }
         return false;
     }
-    const bool restart = found->status() == library::Status::Finished;
+    openDocument(absolute, position, fingerprint);
+    return true;
+}
+
+void LibrarySession::openDocument(const QString &absolute, const QString &position,
+                                  const QString &fingerprint)
+{
+    const auto &books = store.index().books;
+    const auto found = books.constFind(absolute);
+    const bool restart = found != books.constEnd() && found->status() == library::Status::Finished;
     cpus.acquire();
     failed = false;
     returnedEarly = false;
@@ -337,7 +348,6 @@ bool LibrarySession::openBook(const QString &path, const QString &position,
     // Keep literal #, ? and % in the file name when saving a word's source.
     controller.open(absolute, stack->size(), absolute, restart, position, start->openingThumbnail(),
                     fingerprint);
-    return true;
 }
 
 void LibrarySession::closed()
@@ -380,7 +390,12 @@ void LibrarySession::closed()
         return;
     }
     if (libraryEnabled && !libraryEnabled()) {
-        finish([this] { emit exited(); });
+        auto fallback = failed ? std::move(documentFallback) : std::function<void()>();
+        finish([this, fallback] {
+            emit exited();
+            if (fallback)
+                fallback();
+        });
         return;
     }
     if (!std::exchange(returnedEarly, false)) {

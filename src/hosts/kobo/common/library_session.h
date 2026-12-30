@@ -71,6 +71,11 @@ public:
     setTransferAction(std::function<library::TransferDialog *(QWidget *, const QString &)> show,
                       std::function<bool()> available);
 
+    std::function<void()> documentFallback;
+    // A local document selected in My Books can arrive before the first scan.
+    void openDocument(const QString &path, const QString &position = {},
+                      const QString &fingerprint = {});
+
     void rescanBooks() { store.scan(); }
 
     // Between Nickel's sleep and wake.
