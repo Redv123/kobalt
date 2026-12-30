@@ -1966,7 +1966,7 @@ public:
                     // like an ideograph and what lies on its side like Latin.
                     if ( (css_wm_is_vertical(m_writing_mode) ? isVerticalUprightChar(src, c)
                                                             : (lStr_isCJK(c) || isHangulJamo(c)))
-                            || (c >= 0x02C7 && c <= 0x02D9 && isBopomofoToneAt(m_text, pos, pos + len - k)) ) {
+                            || (c >= 0x02C7 && c <= 0x02D9 && !isVerticalSidewaysText(src) && isBopomofoToneAt(m_text, pos, pos + len - k)) ) {
                         // We have some specific code for handling CJK typography, that we don't
                         // need to trigger if we didn't meet any CJK char.
                         if ( !m_has_cjk ) {
@@ -2515,6 +2515,8 @@ public:
                     if ( i == m_length ) hints |= LFNT_HINT_ENDS_PARAGRAPH;
                     if ( css_wm_is_vertical(m_writing_mode) && isVerticalSidewaysText(lastSrc) ) {
                         hints |= LFNT_HINT_DIRECTION_KNOWN; // drawn horizontally, then rotated
+                        if ( lastDirection < 0 )
+                            hints |= LFNT_HINT_DIRECTION_IS_RTL;
                     }
                     else if ( css_wm_is_vertical(m_writing_mode) ) {
                         hints |= LFNT_HINT_IS_VERTICAL;
@@ -2706,7 +2708,7 @@ public:
                                     // the glyphs have their width = 1em, so allow for a little less.
                                     // Blaze: vertical text measures them as half an em, so ask the font.
                                     if ( css_wm_is_vertical(m_writing_mode)
-                                            ? !isVerticalTcySpan(lastSrc)
+                                            ? !isVerticalTcySpan(lastSrc) && !isVerticalSidewaysText(lastSrc)
                                                 && !isVerticalApostrophe(m_text, start+k, m_length)
                                                 && lastFont->hasFullwidthVerticalQuote(ch, lastSrc->lang_cfg)
                                             : char_width >= lastFont->getSize() * 4/5 ) {
@@ -8207,7 +8209,7 @@ void LFormattedText::Draw( LVDrawBuf * buf, int x, int y, ldomMarkedRangeList * 
                     }
                     // Blaze: paint marks after the text without changing its advance.
                     if (!vert_skip_draw && (srcline->flags & LTEXT_HAS_EXTRA))
-                        drawEmphasisMarks(buf, frmline, srcline, word, font, m_pbuffer->strut_height,
+                        drawEmphasisMarks(buf, frmline, srcline, word, font, m_pbuffer, vertical_line_has_image,
                                           is_vertical, is_vertical ? line_x : x0, is_vertical ? y : y0, clip);
                     /* To display the added letter spacing % at end of line
                     if (j == frmline->word_count-1 && word->added_letter_spacing ) {
