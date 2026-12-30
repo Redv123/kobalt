@@ -1544,7 +1544,8 @@ QVector<int> EngineDocument::intersectingRanges(const QString &start, const QStr
         return result;
     }
     if (windowFirst_ >= 0) {
-        const auto first = textOrder(start), last = textOrder(end);
+        const auto first = textOrder(source_->mapPosition(start));
+        const auto last = textOrder(source_->mapPosition(end));
         const auto before = [](const QVector<int> &left, const QVector<int> &right) {
             return std::lexicographical_compare(left.cbegin(), left.cend(), right.cbegin(),
                                                 right.cend());
@@ -1554,10 +1555,12 @@ QVector<int> EngineDocument::intersectingRanges(const QString &start, const QStr
         for (int i = 0; i < ranges.size(); ++i) {
             if (i % 64 == 0)
                 engineActivity().checkpoint();
-            const int a = spineItemIndex(ranges[i].first), b = spineItemIndex(ranges[i].second);
+            const auto from = source_->mapPosition(ranges[i].first);
+            const auto to = source_->mapPosition(ranges[i].second);
+            const int a = spineItemIndex(from), b = spineItemIndex(to);
             if (b < first.front() || a > last.front() || a > b)
                 continue;
-            const auto left = textOrder(ranges[i].first), right = textOrder(ranges[i].second);
+            const auto left = textOrder(from), right = textOrder(to);
             if (!left.isEmpty() && !right.isEmpty() && before(left, right) && before(left, last)
                 && before(first, right))
                 result.append(i);

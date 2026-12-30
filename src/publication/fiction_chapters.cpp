@@ -70,6 +70,10 @@ struct Store final : native::PublicationEndpoint
                 if (paragraph < range.first)
                     continue;
                 auto suffix = position.mid(end + 1);
+                // Keep inline steps in sync with the XHTML emitted by element().
+                suffix.replace("/emphasis[", "/em[");
+                suffix.replace("/strikethrough[", "/s[");
+                suffix.replace("/style[", "/span[");
                 if (range.offset && paragraph == range.first) {
                     const auto prefix = QStringLiteral("/text()[1].");
                     if (!suffix.startsWith(prefix))
@@ -482,8 +486,31 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
     }
     if (xml.isCharacters()) {
         if (!xml.isWhitespace() || path.size() > 2 + b.depth) {
-            if (tag == "p" && path.size() == b.depth + 3 && b.content
-                && b.html.size() >= 48 * 1024) {
+            auto text = xml.text().toString();
+            const bool paragraph = tag == "p" && path.size() == b.depth + 3;
+            const auto append = [&](const QString &part) {
+                if (paragraph)
+                    for (const auto c : part)
+                        b.paragraphOffset += !c.isLowSurrogate();
+                b.html += escaped(part);
+            };
+            b.start();
+            if (paragraph && b.content && b.html.size() >= 48 * 1024) {
+                // A parser chunk can begin in the middle of a word. Finish it
+                // here, retaining a bounded fallback for unbroken runs.
+                int split = 0;
+                if (!b.html.endsWith(' ') && !b.html.endsWith('\n') && !b.html.endsWith('\t')) {
+                    while (split < text.size() && !text.at(split).isSpace())
+                        ++split;
+                    if (split == text.size() && b.html.size() >= 64 * 1024)
+                        split = 0;
+                }
+                while (split < text.size() && text.at(split).isSpace())
+                    ++split;
+                append(text.left(split));
+                text.remove(0, split);
+                if (text.isEmpty())
+                    return true;
                 b.html += "</p>";
                 if (!b.flush())
                     return false;
@@ -492,12 +519,7 @@ bool FictionChapters::body(const QXmlStreamReader &xml, const QStringList &path)
                 if (!b.notes)
                     b.recordParagraph(b.paragraphOffset);
             }
-            const auto text = xml.text().toString();
-            if (tag == "p" && path.size() == b.depth + 3)
-                for (int i = 0; i < text.size(); ++i)
-                    b.paragraphOffset += !text.at(i).isLowSurrogate();
-            b.start();
-            b.html += escaped(text);
+            append(text);
             b.content |= !xml.isWhitespace();
         }
         return true;

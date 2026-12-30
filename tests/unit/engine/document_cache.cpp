@@ -326,7 +326,7 @@ void fictionWindows()
             "<book-title>Лес</book-title><coverpage><image l:href='#sun'/></coverpage></title-info></description>"
             "<body><section><title><p>Рассвет <a type='note' l:href='#n'>[1]</a></p></title><p>Солнце вышло из-за леса. <a type='note' l:href='#n'>[1]</a></p>"
             "<image l:href='#sun'/></section><section><title><p>Дорога</p></title>"
-            "<p>По дороге шли люди.</p></section><section><title><p>Вечер</p></title>";
+            "<p>По дороге шли люди.</p><p><emphasis>К вечеру</emphasis></p></section><section><title><p>Вечер</p></title>";
     xml += QByteArray("<p>В саду тихо шумели деревья. Дорога вела к реке.</p>").repeated(26000);
     xml += "</section></body><body name='notes'><section id='n'><title><p>Примечания</p></title>"
            "<p>Утренний свет.</p></section></body><binary content-type='image/png' id='sun'>"
@@ -378,6 +378,12 @@ void fictionWindows()
                     qPrintable(error));
             require(book.partOfBook() && book.title() == "Лес",
                     "Expected a FictionBook chapter window");
+            const QString italic = "/FictionBook[1]/body[1]/section[2]/p[2]/emphasis[1]/text()[1].";
+            if (pass == 1)
+                require(!book.pageRangeRects(book.page(), { { italic + "2", italic + "6" } })
+                                 .value(0)
+                                 .isEmpty(),
+                        "Resolve legacy italic text");
             if (pass == 2) {
                 require(samePixels(middle, book.image(book.page())),
                         "Reopen at a legacy paragraph");
@@ -425,6 +431,11 @@ void fictionWindows()
                                         .value(0)
                                         .isEmpty(),
                     "Show an older bookmark and highlight on the resumed page");
+            require(book.intersectingRanges(resources->mapPosition(legacy),
+                                            resources->mapPosition(legacyEnd),
+                                            { { legacy, legacyEnd } })
+                            == QVector<int>{ 0 },
+                    "A new highlight overlaps the mapped legacy range");
             middle = book.image(book.page());
         }
         QFile broken(cached);
