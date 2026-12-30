@@ -7156,7 +7156,8 @@ static void reportTextLine( LVDrawBuf * buf, ldomNode * block, const formatted_t
     if ( !visibleTextExtent(pbuffer, frmline, textStart, textEnd) )
         return;
     int start = 0;
-    int end = pbuffer->width;
+    const int extent = vertical ? pbuffer->page_height : pbuffer->width;
+    int end = extent;
     // This includes the floats of other blocks that reach into this one.
     for ( int i = 0; i < pbuffer->floatcount; i++ ) {
         const embedded_float_t * flt = pbuffer->floats[i];
@@ -7167,9 +7168,19 @@ static void reportTextLine( LVDrawBuf * buf, ldomNode * block, const formatted_t
         else
             start = std::max(start, flt->x + (int)flt->width);
     }
+    const bool endAtFloat = end < extent;
+    if (vertical) {
+        // Blaze: a border can end at the longest column before the page ends.
+        // Keep this separate from float cuts so page-wide rules still span the page.
+        RenderRectAccessor rect(block);
+        if (RENDER_RECT_HAS_FLAG(rect, VERTICAL_USED_INLINE_SIZE_SET)) {
+            const int inset = rect.getWidth() - pbuffer->width;
+            end = std::min(end, (int)rect.getVerticalUsedInlineSize() - inset);
+        }
+    }
     lvTextLine line = { block, vertical, origin + start, origin + end,
                         origin + textStart, origin + textEnd,
-                        start > 0, end < (int)pbuffer->width, edge };
+                        start > 0, endAtFloat, edge, vertical && pbuffer->writing_mode == css_wm_vertical_lr };
     buf->OnTextLine(line);
 }
 
@@ -7588,7 +7599,7 @@ void LFormattedText::Draw( LVDrawBuf * buf, int x, int y, ldomMarkedRangeList * 
             int lastWordEnd = -1;
             if ( block && buf->WantsTextLines() )
                 reportTextLine( buf, block, m_pbuffer, frmline, is_vertical, is_vertical ? y : x,
-                    is_vertical ? line_x - (int)frmline->height : line_y + (int)frmline->baseline );
+                    is_vertical ? (m_pbuffer->writing_mode == css_wm_vertical_lr ? line_x : line_x - (int)frmline->height) : line_y + (int)frmline->baseline );
 
             // process marks
 #ifndef CR_USE_INVERT_FOR_SELECTION_MARKS
