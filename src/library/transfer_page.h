@@ -134,6 +134,7 @@ footer {border-top: 1px solid var(--line); padding: 17px 24px; text-align: cente
   </form>
   <section id="transfer" hidden>
     <p>DRM-free books · @FORMATS@<span class="limit">Up to 200 MB each</span></p>
+    <p>Markdown, TXT and FB2 must also fit in the reader’s available memory.</p>
     <input id="files" type="file" multiple hidden accept="@EXTENSIONS@">
     <button id="choose" type="button">
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>

@@ -1,6 +1,7 @@
 #include "transfer_server.h"
 #include "book_metadata.h"
 #include "transfer_page.h"
+#include "publication/whole_book_memory.h"
 #include "support/main_thread.h"
 #include "support/qt_compat.h"
 #include <QDir>
@@ -385,6 +386,14 @@ private:
             }
         }
         if (replay.isEmpty()) {
+            // Check the source size before staging. For FB2.ZIP only the
+            // archive directory tells us how much memory the document needs.
+            const auto *provider = BookProviders::builtIn().resolve({ name });
+            if (provider && provider->input == BookProvider::Input::Document
+                && !name.endsWith(".fb2.zip", Qt::CaseInsensitive)
+                && remaining > documentByteBudget())
+                return reply("413 Content Too Large",
+                             "This document exceeds the reader's available memory.");
             const auto staging = session.directory + "/.kobalt-transfer";
             if (!session.prepareStaging(staging))
                 return reply("500 Internal Server Error", "Cannot open the books folder.");

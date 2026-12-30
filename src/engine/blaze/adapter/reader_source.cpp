@@ -15,6 +15,7 @@
 #include "document_cache.h"
 #include "engine/engine_activity.h"
 #include "publication/publication.h"
+#include "publication/whole_book_memory.h"
 #include "publication/zip_resource.h"
 #include <QBuffer>
 #include "render/image_damage.h"
@@ -1105,7 +1106,8 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
             const auto parser = format == ResourceCache::Format::FictionBook ? doc_format_fb2
                     : format == ResourceCache::Format::PlainText             ? doc_format_txt
                                                                              : doc_format_md;
-            loaded = engine_->LoadDocument(stream, false, LVContainerRef(), parser);
+            loaded = engine_->LoadDocument(stream, false, LVContainerRef(), parser,
+                                           int(documentByteBudget(openMemory)));
         } else {
             loaded = engine_->LoadDocument(LVCreateMemoryStream(), false, source_->container);
         }

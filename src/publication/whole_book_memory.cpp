@@ -122,9 +122,8 @@ MemorySample currentMemorySample()
     return sample;
 }
 
-qint64 documentByteBudget()
+qint64 documentByteBudget(MemorySample memory)
 {
-    auto memory = currentMemorySample();
 #ifdef __APPLE__
     // macOS has no /proc. Use the existing total-memory fallback on desktop.
     if (memory.totalKib < 0 && !hasCustomMemorySampleProvider()) {

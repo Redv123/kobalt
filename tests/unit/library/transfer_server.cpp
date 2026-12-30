@@ -1,5 +1,6 @@
 #include "library/transfer_server.h"
 #include "library/book_metadata.h"
+#include "publication/whole_book_memory.h"
 #include "support/main_thread.h"
 #include "check.h"
 #include "../publication/zip_fixture.h"
@@ -151,6 +152,10 @@ int main(int argc, char **argv)
             "QR pairing failed");
     client.send(client.headers("upload") + "\r\n", 403);
     client.send(client.upload("a.epub", 200000001), 413);
+    kobalt::setMemorySampleProvider([] { return kobalt::MemorySample{ 500000, 100005 }; });
+    require(client.send(client.upload("large.markdown", 1025), 413).contains("memory"),
+            "Reject Markdown above the live budget before requesting its body");
+    kobalt::setMemorySampleProvider({});
     client.send(client.upload("a.epub", 0), 400);
     client.send(client.upload("..%2Foutside.epub", 1), 400);
     client.send(client.upload("%00.epub", 1), 400);

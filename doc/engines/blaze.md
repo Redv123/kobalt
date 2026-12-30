@@ -44,7 +44,7 @@ For FB2 and FB2.ZIP, Blaze hides a plain book heading when the first section rep
 
 The built-in Markdown provider accepts UTF-8 files with the `.md` or `.markdown` suffix, in any case. It supplies one named stream. Blaze reads that stream directly through MD4C, using the GitHub dialect. It parses the generated markup in memory and builds the table of contents from headings. The reader uses one document fragment for bookmarks, highlights and shared positions. Text and Layout previews open the same stream in a separate document at the current position. The filename supplies the title.
 
-The provider rejects empty files, binary control characters and input above 10 MiB. Blaze limits generated HTML to 20 MiB and checks the whole-book memory budget before layout. Raw HTML appears as text. The importer does not load image sources, neighbouring files or remote resources.
+The provider rejects empty files, binary control characters and input above the whole-book memory budget. Blaze checks the source again at opening and bounds the generated HTML by the same budget, including when restoring a cached document. Raw HTML appears as text. The importer does not load image sources, neighbouring files or remote resources.
 
 ## Flex layout
 
