@@ -4778,7 +4778,9 @@ void renderFinalBlock( ldomNode * enode, LFormattedText * txform, RenderRectAcce
             // Even if an inset is present on a single side, emit both pads so
             // BiDi treats them as balanced parentheses and cannot separate
             // either one from its inline content.
-            CSSLogical L((css_writing_mode_t)blaze::resolveEffectiveWritingMode(enode));
+            const int pad_mode = fmt && fmt->getNoteWritingMode() != css_wm_inherit
+                ? fmt->getNoteWritingMode() : blaze::resolveEffectiveWritingMode(enode);
+            CSSLogical L((css_writing_mode_t)pad_mode);
             int margin_start = lengthToPx( enode, style->margin[L.marIS()], width );
             int border_start = measureBorder(enode, L.brdIS());
             int padding_start = lengthToPx( enode, style->padding[L.padIS()], width );
@@ -8871,7 +8873,11 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
     // Most EPUB child blocks inherit writing-mode from <body>.  Use the
     // cascaded mode so their physical box properties are mapped to the same
     // logical axes as their text and decorations.
-    const int logical_mode = blaze::resolveEffectiveWritingMode(enode);
+    // Blaze: lay out an in-page note on the axes of its first reference,
+    // including its own block margins, borders and padding.
+    const int note_mode = flow->getPageContext()->insideFootnote() ? flow->getWritingMode()
+            : isFootNoteBody ? flow->getPageContext()->footnoteMode(footnoteIds) : 0;
+    const int logical_mode = note_mode ? note_mode : blaze::resolveEffectiveWritingMode(enode);
     CSSLogical L((css_writing_mode_t)(logical_mode == css_wm_inherit ? flow->getWritingMode() : logical_mode));
     int border_left = measureBorder(enode, L.brdIS());
     int border_right = measureBorder(enode, L.brdIE());
@@ -9757,8 +9763,6 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
     // fires on the few elements that explicitly set writing-mode.
     // A chapter without a declaration is horizontal, also in a vertical book.
     // Blaze: lay out an in-page note on the axes of its first reference.
-    const int note_mode = flow->getPageContext()->insideFootnote() ? flow->getWritingMode()
-            : isFootNoteBody ? flow->getPageContext()->footnoteMode(footnoteIds) : 0;
     const int block_writing_mode = note_mode ? note_mode : enode->getNodeId() == el_DocFragment
             ? enode->getDocument()->koblazeChapterWritingMode(enode) : style->writing_mode;
     if ( (m == erm_block || m == erm_final || m == erm_table)
@@ -9802,6 +9806,8 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
     if ( m == erm_final ) {
         fmt.setLangNodeIndex( has_lang_attribute ? enode->getDataIndex() : flow->getLangNodeIndex(),
                               note_mode );
+    } else if ( note_mode || fmt.getNoteWritingMode() ) {
+        fmt.setLangNodeIndex( fmt.getLangNodeIndex(), note_mode );
     }
     fmt.setX( x );
     fmt.setY( flow->getCurrentRelativeY() );
@@ -11295,7 +11301,7 @@ void DrawDocument( LVDrawBuf & drawbuf, ldomNode * enode, int x0, int y0, int dx
                     }
                     int list_marker_width;
                     renderListItemMarker( enode, list_marker_width, NULL, txform.get(), txt_flags);
-                    int marker_writing_mode = blaze::resolveEffectiveWritingMode(enode);
+                    int marker_writing_mode = blaze::resolveEffectiveDrawWritingMode(enode, drawbuf);
                     lvrend_record_list_marker_diag(
                         css_wm_is_vertical(marker_writing_mode));
                     /*
@@ -11518,7 +11524,7 @@ void DrawDocument( LVDrawBuf & drawbuf, ldomNode * enode, int x0, int y0, int dx
                     }
                     int list_marker_width;
                     renderListItemMarker( enode, list_marker_width, NULL, txform.get(), txt_flags);
-                    int marker_writing_mode = blaze::resolveEffectiveWritingMode(enode);
+                    int marker_writing_mode = blaze::resolveEffectiveDrawWritingMode(enode, drawbuf);
                     lvrend_record_list_marker_diag(
                         css_wm_is_vertical(marker_writing_mode));
                     /*

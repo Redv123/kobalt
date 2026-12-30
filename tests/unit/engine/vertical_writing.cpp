@@ -343,6 +343,12 @@ static void checkChinesePunctuation()
     require(cornerReference.size() == 8, "Simplified Chinese punctuation touches a neighbour");
     samePlaces(column(plainSimplified, "zh-CN", corners), cornerReference, em * 0.1,
                "A font without vertical forms misplaced Simplified Chinese");
+    // A decomposed kana combining mark must not add a second em in a font without vmtx.
+    const auto plainDecomposed = column(plainSimplified, "ja", "口さ&#x309A;口");
+    const auto plainPrecomposed = column(plainSimplified, "ja", "口ざ口");
+    require(plainDecomposed.size() == plainPrecomposed.size()
+                    && qAbs(plainDecomposed.last().top() - plainPrecomposed.last().top()) <= 2,
+            "A combining mark added an extra vertical slot without vmtx");
     // Japanese keeps the full stop in the upper right corner, in half an em.
     const auto japanese = column("Noto Serif CJK JP", "ja", "口。「口」口");
     require(japanese.size() == 6 && center(japanese[1]).x() > center(japanese[0]).x() + em * 0.2
@@ -642,6 +648,21 @@ static void checkVerticalSpacing()
     require(columnInk(uprightTone).last().top()
                     > columnInk(page("zh-TW", "口口")).last().top() + em / 4,
             "An upright spacing tone lost its advance");
+    // Sideways emphasis marks must still advance past spacing tones.
+    const auto sidewaysMarked = [&](const QByteArray &text) {
+        return page("ja",
+                    "<span style='text-orientation:sideways;text-emphasis:dot'>" + text
+                            + "</span>");
+    };
+    const auto sidewaysPlain = page("ja", "<span style='text-orientation:sideways'>aˇb</span>");
+    const int markEdge = ink(sidewaysPlain).right() + 1;
+    const auto markStrip = [&](const QImage &img) {
+        return img.copy(markEdge, 0, img.width() - markEdge, img.height());
+    };
+    const auto abMarks = markStrip(sidewaysMarked("ab"));
+    const auto toneMarks = markStrip(sidewaysMarked("aˇb"));
+    require(columnInk(toneMarks).size() == 3 && ink(toneMarks).bottom() > ink(abMarks).bottom() + 2,
+            "Sideways emphasis marks stopped advancing at a spacing tone");
 
     // Hangul stored as separate letters looks the same as whole syllables, also
     // after a change of element.
@@ -1277,6 +1298,37 @@ static void checkMixedBoxes()
         require(withNote(text + "甲") != withNote(text + "乙"),
                 "A crossing note failed to wrap on the vertical page of its reference");
     }
+    // A styled crossing note must lay out and draw its border, padding and inline spans
+    // on the referencing page's axes.
+    render(
+            "<p id='r'>甲<a href='#n'>注</a></p><div class='v'><p>一二</p>"
+            "<aside id='n' style='-cr-hint:footnote-inpage;border:2px solid black;"
+            "padding:6px 12px'><p><span style='border:1px solid black;padding:2px 4px'>三</span>"
+            "山五嶽<a href='#r'>返</a></p></aside><p>四</p></div><p>乙</p>",
+            "",
+            [&](EngineDocument &reader) {
+                const auto page = reader.image(0);
+                const auto note =
+                        ink(page.copy(0, page.height() / 2, page.width(), page.height() / 2));
+                require(note.width() > page.width() * 3 / 4 && note.height() < page.height() / 4,
+                        "Styled crossing note border painted on the wrong axes");
+                checkNoteLink(reader);
+            },
+            "off", true);
+    render(
+            "<p id='r'>甲<a href='#n'>注</a></p><div class='h'><p>一二</p>"
+            "<aside id='n' style='-cr-hint:footnote-inpage;border:2px solid black;"
+            "padding:12px 6px'><p><span style='border:1px solid black;padding:4px 2px'>三</span>"
+            "山五嶽<a href='#r'>返</a></p></aside><p>四</p></div><p>乙</p>",
+            "body{writing-mode:vertical-rl}",
+            [&](EngineDocument &reader) {
+                const auto page = reader.image(0);
+                const auto note = ink(page.copy(0, 0, page.width() / 2, page.height()));
+                require(note.height() > page.height() * 3 / 4 && note.width() < page.width() / 3,
+                        "Styled vertical crossing note border painted on the wrong axes");
+                checkNoteLink(reader);
+            },
+            "off", true);
     render("<div id='lr' style='padding-block-start:48px;writing-mode:vertical-lr'><p>甲乙丙</p></div>",
            "body{writing-mode:vertical-rl}", [&](EngineDocument &reader) {
                auto *doc = ReaderFootnoteProbe::view(reader).getDocument();

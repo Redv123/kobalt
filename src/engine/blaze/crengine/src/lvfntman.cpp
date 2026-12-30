@@ -5189,6 +5189,8 @@ public:
             // Blaze: rotate around the same baseline, including inserted hyphens.
             const auto rotateGlyph = [&](LVFontGlyphCacheItem *item, int gx, int gy) {
                 const int bw = item->bmp_width, bh = item->bmp_height;
+                if (bw <= 0 || bh <= 0)
+                    return;
                 const int left = x0 + _height - (gy - y) - bh, top = y + gx - x0;
                 if (item->bmp_pixelformat != 4) {
                     rotation.add(item->bmp, item->bmp_pitch > 0 ? item->bmp_pitch : bw,
@@ -5196,11 +5198,12 @@ public:
                     return;
                 }
                 // Color glyphs have four bytes per pixel, not an alpha mask.
+                const int pitch = item->bmp_pitch > 0 ? item->bmp_pitch : bw * 4;
                 std::vector<lUInt8> pixels((size_t)bw * bh * 4);
                 for (int row = 0; row < bh; ++row)
                     for (int col = 0; col < bw; ++col)
                         memcpy(pixels.data() + 4 * ((size_t)col * bh + bh - 1 - row),
-                               item->bmp + row * item->bmp_pitch + 4 * col, 4);
+                               item->bmp + row * pitch + 4 * col, 4);
                 buf->DrawColorGlyph(left, top, pixels.data(), bh, bw, bh * 4, palette);
             };
             if (is_render_rotate)

@@ -2909,8 +2909,15 @@ void drawEmphasisMarks(
     int slot_start = 0;
     for ( int i = 0; i < (int)word->t.len; i++ ) {
         const lChar32 ch = text[i];
+        bool regional_tail = false;
+        if ( ch >= 0x1F1E6 && ch <= 0x1F1FF ) {
+            int run = 0;
+            while ( i - run > 0 && text[i - run - 1] >= 0x1F1E6 && text[i - run - 1] <= 0x1F1FF )
+                ++run;
+            regional_tail = (run & 1) != 0;
+        }
         if ( i > 0 && isVerticalClusterExtender(ch)
-                && (vertical || !(isVerticalUprightSymbol(ch) || isBopomofoTone(ch))
+                && (!sideways || regional_tail || !(isVerticalUprightSymbol(ch) || isBopomofoTone(ch))
                     || text[i-1] == 0x200D || (ch >= 0x1F3FB && ch <= 0x1F3FF)) )
             continue;
         const JLReqVertClass cls = getJLReqVertClass(ch);
