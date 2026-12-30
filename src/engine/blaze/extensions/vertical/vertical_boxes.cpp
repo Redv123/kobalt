@@ -27,16 +27,15 @@ int resolveEffectiveWritingMode(ldomNode *enode)
 
 // The writing mode shared by everything that a node shows, or horizontal when
 // the parts differ. Returns css_wm_inherit for a node that shows nothing.
-// Headings and images without a mode follow the other parts and set `neutral`.
+// Headings and images without a mode follow the other parts.
 // Horizontal text ends the search at the first paragraph.
-static int contentWritingMode(ldomNode *enode, int depth, bool &neutral)
+static int contentWritingMode(ldomNode *enode, int depth)
 {
     css_style_ref_t style = enode->getStyle();
     if ( !style.isNull() && style->writing_mode != css_wm_inherit )
         return style->writing_mode;
     const lUInt16 id = enode->getNodeId();
     if ( enode->isImage() || (id >= el_h1 && id <= el_h6) ) {
-        neutral = true;
         return css_wm_inherit;
     }
     if ( depth >= 8 )
@@ -52,7 +51,7 @@ static int contentWritingMode(ldomNode *enode, int depth, bool &neutral)
         else if ( child->getRendMethod() == erm_invisible )
             continue;
         else
-            mode = contentWritingMode(child, depth + 1, neutral);
+            mode = contentWritingMode(child, depth + 1);
         if ( mode == css_wm_inherit )
             continue;
         if ( !css_wm_is_vertical(mode) )
@@ -88,8 +87,7 @@ int chapterWritingMode(ldomNode *chapter)
     const int inherited = resolveEffectiveWritingMode(chapter);
     if ( inherited != css_wm_inherit )
         return inherited;
-    bool neutral = false;
-    const int mode = contentWritingMode(chapter, 0, neutral);
+    const int mode = contentWritingMode(chapter, 0);
     return mode == css_wm_inherit ? css_wm_horizontal_tb : mode;
 }
 
