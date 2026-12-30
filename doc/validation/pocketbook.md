@@ -36,6 +36,8 @@ Open two EPUBs from Home in the same profile. After the first page appears, open
 
 On a Verse with a microSD card, put one EPUB at the card root and one in a subfolder. Open Kobalt's Library and choose More > Rescan books. Open a card book and save progress. With the card removed, rescan and check that its catalog entry remains. Reinsert the same card and check that the book reopens at the saved position.
 
+Pair a Bluetooth keyboard or an 8BitDo Micro in keyboard mode. Open a book and press Left, Right, Page Up and Page Down. Expect one turn per press, going back, forward, back and forward. Reverse the built-in page buttons and repeat. Only the built-in buttons should change direction. In a search field, check that arrows move the cursor and none of these keys turns a page.
+
 Pair a Bluetooth remote that sends volume keys. In a book, press Volume Down to advance and Volume Up to go back. Hold each key and check for a single turn. Repeat in a search field and check that the page stays put. With tap tracing enabled, look for `ink-page-key` events with `IV_KEY_MINUS` (21) and `IV_KEY_PLUS` (22). The desktop test cannot verify which keys the firmware forwards.
 
 On the upright Era Lite, check that the upper key advances, the lower key goes back, and Settings shows those defaults. Swap both actions and check them again in a book. In a multipage Kobalt Library the keys should still page the list. Use physical hardware to measure input-to-visible latency, panel settling and ghosting.

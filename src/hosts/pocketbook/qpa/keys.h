@@ -4,8 +4,36 @@
 #include <inkview.h>
 
 namespace pocketbook {
-inline int qtKey(int key)
+// Extended InkView events carry Linux EV_KEY codes. Never fall back to IV_KEY
+// for unknown codes: for example, Linux R and IV_KEY_LEFT are both 19.
+inline int extendedKey(int code)
 {
+    switch (code) {
+    case 103:
+        return Qt::Key_Up;
+    case 104: // Page Up, distinct from the configurable physical buttons
+        return Qt::Key_F21;
+    case 105:
+        return Qt::Key_Left;
+    case 106:
+        return Qt::Key_Right;
+    case 108:
+        return Qt::Key_Down;
+    case 109: // Page Down
+        return Qt::Key_F22;
+    case 114:
+        return Qt::Key_VolumeDown;
+    case 115:
+        return Qt::Key_VolumeUp;
+    default:
+        return Qt::Key_unknown;
+    }
+}
+
+inline int qtKey(int type, int key)
+{
+    if (type == EVT_KEYPRESS_EXT || type == EVT_KEYRELEASE_EXT || type == EVT_KEYREPEAT_EXT)
+        return extendedKey(key);
     switch (key) {
     case IV_KEY_PREV:
     case IV_KEY_PREV2:

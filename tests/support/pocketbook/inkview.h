@@ -1,6 +1,13 @@
 #pragma once
 
 // InkView calls used by the desktop PocketBook tests.
+#define EVT_KEYPRESS 25
+#define EVT_KEYRELEASE 26
+#define EVT_KEYREPEAT 28
+#define EVT_KEYPRESS_EXT 40
+#define EVT_KEYRELEASE_EXT 41
+#define EVT_KEYREPEAT_EXT 42
+
 #define IV_KEY_OK 0x0a
 #define IV_KEY_UP 0x11
 #define IV_KEY_DOWN 0x12

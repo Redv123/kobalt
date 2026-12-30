@@ -14,10 +14,12 @@ inline int physicalPageKey(PageKeys layout, int direction)
 inline int remotePageDirection(int key)
 {
     switch (key) {
+    case Qt::Key_F21: // Remote Page Up
     case Qt::Key_Left:
     case Qt::Key_Up:
     case Qt::Key_VolumeUp:
         return -1;
+    case Qt::Key_F22: // Remote Page Down
     case Qt::Key_Right:
     case Qt::Key_Down:
     case Qt::Key_VolumeDown:

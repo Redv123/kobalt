@@ -112,13 +112,6 @@ void Input::event(int type, int first, int second)
         pbtrace::mark("ink-up", down ? moves : -1, QRect(first, second, 1, 1));
     else if (type == EVT_POINTERCANCEL)
         pbtrace::mark("ink-cancel", down);
-    if (type == EVT_KEYPRESS || type == EVT_KEYPRESS_EXT || type == EVT_KEYRELEASE
-        || type == EVT_KEYRELEASE_EXT || type == EVT_KEYREPEAT || type == EVT_KEYREPEAT_EXT) {
-        const auto key = qtKey(first);
-        if (key == Qt::Key_PageUp || key == Qt::Key_PageDown || key == Qt::Key_VolumeUp
-            || key == Qt::Key_VolumeDown)
-            pbtrace::mark("ink-page-key", type, QRect(first, second, 1, 1));
-    }
     if (type == EVT_INIT) {
         SetActiveTask(GetCurrentTask(), 0);
         return;
@@ -185,7 +178,10 @@ void Input::event(int type, int first, int second)
     bool repeat = type == EVT_KEYREPEAT || type == EVT_KEYREPEAT_EXT;
     if (release || repeat || type == EVT_KEYPRESS || type == EVT_KEYPRESS_EXT) {
         lastInput.start();
-        int key = qtKey(first);
+        const int key = qtKey(type, first);
+        if (key == Qt::Key_PageUp || key == Qt::Key_PageDown || key == Qt::Key_VolumeUp
+            || key == Qt::Key_VolumeDown)
+            pbtrace::mark("ink-page-key", type, QRect(first, second, 1, 1));
         if (key != Qt::Key_unknown)
             QWindowSystemInterface::handleKeyEvent(nullptr,
                                                    release ? QEvent::KeyRelease : QEvent::KeyPress,
