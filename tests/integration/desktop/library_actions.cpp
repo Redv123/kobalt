@@ -605,7 +605,7 @@ void DesktopTests::libraryFolderRescan()
     }
 }
 
-// Only a single local EPUB can enter the drop target and open from the Library.
+// Only a single local book can enter the drop target and open from the Library.
 void DesktopTests::libraryDrop()
 {
     Fixture fixture;
@@ -628,8 +628,8 @@ void DesktopTests::libraryDrop()
     QVERIFY(fixture.window.acceptDrops());
     QVERIFY(!enter({ url, QUrl::fromLocalFile(book) }));
     QVERIFY(!enter({ QUrl("https://fixture.invalid/book.epub") }));
-    QVERIFY(!enter({ QUrl::fromLocalFile(path + ".txt") }));
-    for (const auto *suffix : { ".Md", ".MARKDOWN", ".epub3" })
+    QVERIFY(!enter({ QUrl::fromLocalFile(path + ".zip") }));
+    for (const auto *suffix : { ".Md", ".MARKDOWN", ".txt", ".fb2", ".FB2.Zip", ".epub3" })
         QVERIFY(enter({ QUrl::fromLocalFile(path + suffix) }));
     QCOMPARE(opened.count(), 0);
     QVERIFY(enter({ url }));
