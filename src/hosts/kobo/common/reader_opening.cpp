@@ -480,7 +480,6 @@ void ReaderCoordinator::prepareOpening(kobalt::ReaderBookRoute candidate, QJsonO
             fallback();
             return;
         }
-        // If the shelf is hidden there is nowhere to show an import error.
         // Return an unsupported file (e.g. non-UTF-8 TXT) to its original reader.
         library->documentFallback = fallback;
         library->openDocument(path);

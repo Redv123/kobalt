@@ -659,6 +659,11 @@ void checkLibrary(const QString &fixtures, bool usb, DisableLibrary disable = Di
                     && text.write(QByteArray("New plain text book.\n\n").repeated(150)) > 0,
             "Create an unindexed local document");
     text.close();
+    session.documentFallback = [] { require(false, "Do not reopen a cancelled book"); };
+    session.openDocument(textPath);
+    start->openingCancelled();
+    waitFor([&] { return session.idle() && start->isVisible(); }, "cancel a My Books opening");
+    require(!session.documentFallback, "A later shelf failure cannot open the cancelled book");
     session.openDocument(textPath);
     waitFor([&] { return reading(textPath); }, "open the original text with its local identity");
     session.reader()->close();
@@ -676,6 +681,16 @@ void checkLibrary(const QString &fixtures, bool usb, DisableLibrary disable = Di
                   && MainWindowController::sharedInstance()->currentView() == panel
                   && panel->isVisible(),
           "Exit Kobalt returns to the tab panel");
+
+    require(text.open(QIODevice::WriteOnly) && text.write("\xff", 1) == 1,
+            "Replace the test document with invalid UTF-8");
+    text.close();
+    bool fallback = false;
+    exited = false;
+    require(page.open({}) && page.showLibrary(&session), "reopen with the Library tab enabled");
+    session.documentFallback = [&] { fallback = exited && !page.content(); };
+    session.openDocument(textPath);
+    waitFor([&] { return fallback; }, "return unreadable My Books text to Nickel after exit");
 }
 
 MainNavButton *button(QWidget *parent, QHBoxLayout *row, const char *name)

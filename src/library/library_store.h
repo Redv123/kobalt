@@ -29,6 +29,13 @@ public:
 
     const Index &index() const { return fixed ? *fixed : data; }
 
+    // My Books can open a local document before the visible shelf is populated.
+    bool localBookFinished(const QString &key) const
+    {
+        const auto book = data.books.constFind(key);
+        return book != data.books.cend() && book->status() == Status::Finished;
+    }
+
     // restrictedFolder is also a privacy barrier while the scanner decides
     // which shelf to show. It isn't a write destination until selected.
     bool fixedFolderSelected() const { return folderSelected; }

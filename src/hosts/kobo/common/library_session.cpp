@@ -143,11 +143,8 @@ LibrarySession::LibrarySession(storage::Paths paths, EngineFontInputs fonts, QSt
         documentFallback = {};
         shell::recordLibraryProgress(controller, store, openedKey);
         returnedEarly = false;
-        const auto &path = controller.path();
-        if (store.index().books.contains(path)) {
-            openedKey = path;
-            store.setOpened(openedKey);
-        }
+        openedKey = controller.path();
+        store.setOpened(openedKey);
         controller.enableRecentBooks(store, canOpenLockedBook);
         auto *window = controller.window();
         start->releaseOpening();
@@ -177,9 +174,8 @@ LibrarySession::LibrarySession(storage::Paths paths, EngineFontInputs fonts, QSt
         shell::recordLibraryProgress(controller, store, openedKey);
         returnedEarly = false;
         failed = true;
-        if (libraryEnabled && !libraryEnabled())
+        if (documentFallback || (libraryEnabled && !libraryEnabled()))
             return;
-        documentFallback = {};
         start->showLibraryError(error);
         stack->setCurrentWidget(start);
         delete std::exchange(switchFrame, nullptr);
@@ -334,9 +330,7 @@ bool LibrarySession::openBook(const QString &path, const QString &position,
 void LibrarySession::openDocument(const QString &absolute, const QString &position,
                                   const QString &fingerprint)
 {
-    const auto &books = store.index().books;
-    const auto found = books.constFind(absolute);
-    const bool restart = found != books.constEnd() && found->status() == library::Status::Finished;
+    const bool restart = store.localBookFinished(absolute);
     cpus.acquire();
     failed = false;
     returnedEarly = false;
@@ -389,8 +383,10 @@ void LibrarySession::closed()
         done();
         return;
     }
-    if (libraryEnabled && !libraryEnabled()) {
-        auto fallback = failed ? std::move(documentFallback) : std::function<void()>();
+    auto fallback = std::exchange(documentFallback, {});
+    if (!failed)
+        fallback = {};
+    if (fallback || (libraryEnabled && !libraryEnabled())) {
         finish([this, fallback] {
             emit exited();
             if (fallback)
