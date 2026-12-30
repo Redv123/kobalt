@@ -295,6 +295,10 @@ static void markFictionBookHeading(ldomDocument *document, ldomNode *node)
         || section->getNodeId() != el_section)
         return;
     auto *next = section->getUnboxedFirstChild(true);
+    // Untitled sections can group the opening chapter. Stop at the first
+    // other element so prose, an epigraph or an illustration stays separate.
+    while (next && next->getNodeId() == el_section)
+        next = next->getUnboxedFirstChild(true);
     if (!next || next->getNodeId() != el_title)
         return;
 

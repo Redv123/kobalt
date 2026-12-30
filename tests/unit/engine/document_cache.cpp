@@ -107,7 +107,9 @@ void standaloneBooks()
                 : QByteArray("<html><body>Literal markup</body></html>\n\n")
                         + QByteArray("Їжак і ґанок. В лесу растёт ёлка.\n\n").repeated(800);
         if (name == "reading.fb2")
-            text.replace("<body><title><p/>", "<body><title><p> Початок </p>");
+            text.replace("<body><title><p/></title>",
+                         "<body><title><p> Початок </p></title><section><section>")
+                    .replace("</body>", "</section></section></body>");
         if (name == "reading.FB2.Zip")
             text.replace("<body><title><p/></title>",
                          "<body><title><p/></title><section><title><p>Частина</p></title>")
@@ -175,9 +177,9 @@ void standaloneBooks()
             if (pass > 0) {
                 require(document.openedFromCache() == (pass == 1),
                         qPrintable("Unexpected document cache result for " + name));
-                // Format 4 lacked the marks for adjacent headings.
+                // Format 5 missed titles inside untitled wrappers.
                 if (pass == 1 && name == "reading.fb2")
-                    legacy = std::make_unique<DocumentCacheProbe>(document, 4);
+                    legacy = std::make_unique<DocumentCacheProbe>(document, 5);
                 require(document.page() > 0, "Lost standalone position");
             } else {
                 position = document.pageStart(document.pages() / 2);
