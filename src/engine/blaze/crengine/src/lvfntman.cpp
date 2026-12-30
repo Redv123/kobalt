@@ -1758,7 +1758,16 @@ static const SharedFontFile *sharedFontFile(const lString8 &path, int index)
         blob = hb_blob_create_from_file_or_fail(path.c_str());
     if (!blob)
         return nullptr;
+    // Blaze: leave collections or formats HarfBuzz cannot open to FreeType.
+    if (!hb_face_count(blob)) {
+        hb_blob_destroy(blob);
+        return nullptr;
+    }
     auto *file = new SharedFontFile(path, index, blob);
+    if (!hb_face_get_glyph_count(file->face)) {
+        delete file;
+        return nullptr;
+    }
     sharedFontFiles.add(file);
     return file;
 }
@@ -2697,6 +2706,13 @@ public:
         FT_Error error = data ? FT_New_Memory_Face( _library, reinterpret_cast<const FT_Byte *>(data), length, index, &_face )
                               : FT_New_Face( _library, _fileName.c_str(), index, &_face ); /* create face object */
         if (error != FT_Err_Ok) {
+            if (data) {
+                for (int i = 0; i < sharedFontFiles.length(); ++i)
+                    if (sharedFontFiles[i]->index == index && sharedFontFiles[i]->path == _fileName) {
+                        sharedFontFiles.erase(i, 1);
+                        break;
+                    }
+            }
             ft_error_trace(__func__, "FT_New_Face", error);
             return false;
         }
@@ -8588,10 +8604,10 @@ public:
 
     virtual ~LVFreeTypeFontManager()
     {
+        FONT_MAN_GUARD
         #if USE_HARFBUZZ==1
         sharedFontFiles.clear();
         #endif
-        FONT_MAN_GUARD
         // Release all cached font instances before touching the glyph cache or
         // library: LVFreeTypeFace destructors call FT_Done_Face and flush their
         // local glyph cache, both of which require these to still be alive.
