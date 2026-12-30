@@ -8,12 +8,18 @@ Caches hold no reading data. Kobalt can always rebuild them, and rebuilding neve
 - Beta 8 used `.cache/` and beta 9 used `.cache-blaze/`. Before Blaze first uses the cache after an upgrade to beta 10, Kobalt removes both old caches. It records completion in `.blaze-cache-v1` in the profile root. Later book opens keep the new `.cache/`. If a downgrade recreates `.cache-blaze/`, Kobalt removes it the next time it prepares the cache.
 - On Android, the cache is `blaze-documents/` in the app's cache folder. Android can clear it and leaves it out of backups. A book then parses again.
 - On PocketBook and Kindle, the cache is `.cache/` in the Kobalt profile.
-- Desktop builds and local documents in Kobalt Library on Kobo keep no parsed books on disk. Desktop can [reuse the last book in memory](../reader/opening.md).
+- Desktop and Kobalt Library on Kobo use the disk cache for FictionBooks opened as chapters. Other local documents on those hosts skip the disk cache. Desktop can [reuse the last book in memory](../reader/opening.md).
 - The budget is 128 MiB. The format is engine-specific binary. It is not an interchange or backup format.
 - The engine deletes files it does not recognize in the folder.
 - Once the reader shows the whole book, Blaze writes the parsed book in idle steps. Closing writes the rest. See [cache step timing](../engines.md#the-reader-comes-first).
 - An interrupted save resumes after the completed writes. A change to the document restarts it.
 - The cache index keeps access order, also for entries of the same size.
+
+### Converted FictionBooks
+
+A large FB2 or FB2.ZIP can have two independent entries in the same 128 MiB cache. One holds generated chapters, images and the mapping from standalone paragraph positions. The other holds the parsed layout if Blaze built one. Replacing a layout keeps the conversion. Clearing the book removes both. The cache uses the same access order and low-space cutoff for both kinds of entry.
+
+Opening checks the normalized source fingerprint and ZIP integrity before reusing a conversion. The conversion checksum covers the resources and their directory, the full provider-specific digest and the directory format version. Corrupt or incompatible conversions are rebuilt. A book remains readable through its open file descriptor even after eviction. Oversized conversions and images replaced because of memory pressure stay temporary.
 
 ## Compatibility keys
 
