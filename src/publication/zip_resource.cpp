@@ -183,6 +183,8 @@ bool ZipResource::openUnique(QIODevice &source, const QByteArray &suffix, qint64
     QByteArray wanted;
     for (int offset : index.data_->offsets) {
         const auto name = memberName(index.data_->directory, offset);
+        if (name.startsWith("__MACOSX/") && name.mid(name.lastIndexOf('/') + 1).startsWith("._"))
+            continue;
         if (name.right(suffix.size()).toLower() != suffix)
             continue;
         if (!wanted.isEmpty())

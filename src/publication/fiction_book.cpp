@@ -95,8 +95,9 @@ bool inspectXml(const QByteArray &bytes, BookPreview *preview, QSize maxCover)
                 continue;
             }
             if (path.size() == 3 && tag == "sequence" && preview->series.isEmpty()) {
-                preview->series = xml.attributes().value("name").toString();
-                preview->seriesIndex = xml.attributes().value("number").toString().toDouble();
+                preview->series = xml.attributes().value("name").toString().simplified();
+                if (!preview->series.isEmpty())
+                    preview->seriesIndex = xml.attributes().value("number").toString().toDouble();
             }
             if (path.size() == 4 && path.last() == "author") {
                 if (tag == "first-name" || tag == "middle-name" || tag == "last-name") {
@@ -110,7 +111,8 @@ bool inspectXml(const QByteArray &bytes, BookPreview *preview, QSize maxCover)
                     continue;
                 }
             }
-            if (path.size() == 4 && path.last() == "coverpage" && tag == "image")
+            if (coverId.isEmpty() && path.size() == 4 && path.last() == "coverpage"
+                && tag == "image")
                 for (const auto &attribute : xml.attributes())
                     if (attribute.name() == QStringLiteral("href")
                         && attribute.value().startsWith('#'))
@@ -141,6 +143,11 @@ QByteArray inspectFictionBook(QByteArray bytes, qint64 limit, BookPreview *previ
             preview->result = BookPreview::Result::Deferred;
         return {};
     }
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Older XML codecs may replace malformed input before tokenization.
+    if (QString::fromUtf8(bytes).toUtf8() != bytes)
+        return {};
+#endif
     return inspectXml(bytes, preview, maxCover) ? bytes : QByteArray();
 }
 } // namespace kobalt

@@ -66,7 +66,7 @@ int main(int argc, char **argv)
             "FB2 must match local books and compound suffixes only");
     const QByteArray xml =
             "<FictionBook><description><title-info><author><nickname>Автор</nickname>"
-            "</author><book-title>Книга</book-title><sequence name='Цикл' number='3'/>"
+            "</author><book-title>Книга</book-title><sequence name=' ' number='42'/><sequence name='  Цикл  ' number='3'/>"
             "</title-info></description><body><section><p>Текст</p></section></body></FictionBook>";
     auto inspect = [&](const QByteArray &data, const QString &name) {
         QBuffer source;
@@ -74,7 +74,8 @@ int main(int argc, char **argv)
         require(source.open(QIODevice::ReadOnly), "Open FB2 buffer");
         return fb2->preview(source, name, QSize(120, 160));
     };
-    const auto zipped = test::zipFixture::zip({ { "книги/текст.FB2", xml } }, {}, true);
+    const auto zipped = test::zipFixture::zip(
+            { { "книги/текст.FB2", xml }, { "__MACOSX/книги/._текст.FB2", "metadata" } }, {}, true);
     const auto preview = inspect(zipped, fiction.path);
     require(preview.result == BookPreview::Result::Ok && preview.title == "Книга"
                     && preview.author == "Автор" && preview.series == "Цикл"
@@ -145,6 +146,11 @@ int main(int argc, char **argv)
            "<!DOCTYPE FictionBook><FictionBook><body/></FictionBook>" })
         require(inspect(bad, "bad.fb2").result == BookPreview::Result::Unreadable,
                 "Invalid FictionBook");
+    require(inspect("<FictionBook><body><section><p>\xff</p></section></body></FictionBook>",
+                    "invalid.fb2")
+                            .result
+                    == BookPreview::Result::Unreadable,
+            "Reject invalid UTF-8 FictionBook");
     const auto legacy = inspect(
             "<?xml version='1.0' encoding='windows-1251'?><FictionBook>"
             "<description><title-info><book-title>\xca\xed\xe8\xe3\xe0</book-title></title-info></description>"
