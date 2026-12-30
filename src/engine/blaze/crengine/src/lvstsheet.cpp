@@ -5945,18 +5945,25 @@ bool LVCssDeclaration::parse( const char * &decl, bool higher_importance, lxmlDo
                 const bool shorthand = prop_code == cssd_text_emphasis
                         || prop_code == cssd_text_emphasis2 || prop_code == cssd_text_emphasis3;
                 prop_code = cssd_text_emphasis;
-                IF_g_SET_n_AND_break(true, css_tes_inherit, css_tes_none);
-                css_length_t color;
+                css_length_t color(css_val_unspecified, css_generic_currentcolor);
                 const auto readColor = [&]() {
                     const char *value = decl;
-                    if (!shorthand || !parse_color_value(value, color))
+                    css_length_t parsed;
+                    if (!shorthand || !parse_color_value(value, parsed))
                         return false;
+                    color = parsed;
                     decl = value;
                     skip_spaces(decl);
                     return true;
                 };
-                bool colored = readColor();
-                if (*decl == '\'' || *decl == '"') {
+                const bool colored = g < 0 && readColor();
+                if (g >= 0) {
+                    n = g == css_g_initial ? css_tes_none : css_tes_inherit;
+                    if (n == css_tes_inherit)
+                        color = css_length_t(css_val_inherited, 0);
+                } else if (colored && (!*decl || *decl == ';' || *decl == stop_char || *decl == '!')) {
+                    n = css_tes_none;
+                } else if (*decl == '\'' || *decl == '"') {
                     char quote = *decl++;
                     const char *start = decl;
                     while (*decl && *decl != quote)
@@ -5984,8 +5991,8 @@ bool LVCssDeclaration::parse( const char * &decl, bool higher_importance, lxmlDo
                     }
                 }
                 skip_spaces(decl);
-                if (!colored && n != -1)
-                    colored = readColor();
+                if (g < 0 && !colored && n != -1)
+                    readColor();
                 // parse_important checks a copy. Consume it before validating the end.
                 if (*decl == '!') {
                     const char *priority = decl + 1;
@@ -6000,7 +6007,7 @@ bool LVCssDeclaration::parse( const char * &decl, bool higher_importance, lxmlDo
                     n = -1;
                     break;
                 }
-                if (colored && n != -1) {
+                if (shorthand && n != -1) {
                     buf << (lUInt32)(cssd_emphasis_color | importance | parsed_important);
                     buf << (lUInt32)color.type;
                     buf << (lUInt32)color.value;

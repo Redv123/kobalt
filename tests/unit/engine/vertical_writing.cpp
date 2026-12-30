@@ -503,6 +503,11 @@ static void checkVerticalSpacing()
     };
     require(emphasized("text-emphasis:bogus") == emphasized("text-emphasis:none"),
             "Invalid emphasis produced sesame marks");
+    require(emphasized("text-emphasis-color:red;text-emphasis:dot")
+                            == emphasized("text-emphasis:dot")
+                    && emphasized("text-emphasis:circle;text-emphasis:red")
+                            == emphasized("text-emphasis:none"),
+            "Shorthand kept a previous emphasis color or style");
     const auto redDots = emphasized("text-emphasis-style:dot;text-emphasis-color:red");
     require(redDots != emphasized("text-emphasis:none"), "Missing longhand dots");
     require(emphasized("text-emphasis:red dot") == redDots, "Color-first shorthand lost dots");
