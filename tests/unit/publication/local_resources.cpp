@@ -85,7 +85,7 @@ int main(int argc, char **argv)
         large.insert(large.indexOf("<body>"), "<!--" + QByteArray(10 * 1024 * 1024, 'x') + "-->");
         const auto compressed = test::zipFixture::zip({ { "large.fb2", large } }, {}, true);
         constexpr qint64 total = 512 * 1024;
-        setMemorySampleProvider([] { return MemorySample{ total, total / 5 + 64 * 1024 }; });
+        setMemorySampleProvider([] { return MemorySample{ total, total / 5 + 80 * 1024 }; });
         require(inspect(large, "large.fb2").result == BookPreview::Result::Ok
                         && inspect(compressed, fiction.path).result == BookPreview::Result::Ok,
                 "A book above 10 MiB fits the whole-book budget");
@@ -95,7 +95,8 @@ int main(int argc, char **argv)
                         && inspect(compressed, fiction.path).result
                                 == BookPreview::Result::Deferred,
                 "Check the uncompressed book against current memory");
-        setMemorySampleProvider([] { return MemorySample{ total, total / 5 + 5 }; });
+        setMemorySampleProvider([] { return MemorySample{ total, total / 5 + 7 }; });
+        require(documentByteBudget() == 1024, "Reserve space for source, generated markup and DOM");
         QBuffer note;
         note.setData(QByteArray(1025, 'x'));
         require(note.open(QIODevice::ReadOnly)

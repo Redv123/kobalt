@@ -50,6 +50,7 @@ QByteArray readDocument(QIODevice &file, const QString &name, Format format,
             return {};
         if (stream.size() > limit)
             return deferred();
+        text.reserve(int(stream.size()));
         while (stream.valid() && !stream.finished())
             text += stream.next();
         if (!stream.valid() || text.size() != stream.size())

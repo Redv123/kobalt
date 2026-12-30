@@ -1017,7 +1017,7 @@ bool EngineDocument::openSource(std::shared_ptr<ReaderSource> source, QSize size
     // opens in chapter mode so it stays responsive and avoids OOM.
     if (source->singleDocument()) {
         // A single stream has no independent chapters to page in on demand.
-        if (!wholeBookAllowed)
+        if (!wholeBookAllowed || markupBytes > documentByteBudget(openMemory))
             return fail(OpeningFailureKind::InvalidContent,
                         strings::key("error.cannot_read_the_publication"));
         firstSpineItem = lastSpineItem = -1;

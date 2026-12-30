@@ -296,7 +296,7 @@ void markdownDocuments()
     }
     // The source fits 40 KiB but escaping ampersands expands the HTML beyond it.
     write(QByteArray("A & B.\n\n").repeated(4000));
-    const auto constrained = [] { return MemorySample{ 500000, 100200 }; };
+    const auto constrained = [] { return MemorySample{ 500000, 100280 }; };
     for (int pass = 0; pass < 3; ++pass) {
         EngineDocument book(test::readerFonts());
         if (pass != 1)

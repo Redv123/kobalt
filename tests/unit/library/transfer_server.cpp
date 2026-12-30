@@ -152,7 +152,7 @@ int main(int argc, char **argv)
             "QR pairing failed");
     client.send(client.headers("upload") + "\r\n", 403);
     client.send(client.upload("a.epub", 200000001), 413);
-    kobalt::setMemorySampleProvider([] { return kobalt::MemorySample{ 500000, 100005 }; });
+    kobalt::setMemorySampleProvider([] { return kobalt::MemorySample{ 500000, 100007 }; });
     require(client.send(client.upload("large.markdown", 1025), 413).contains("memory"),
             "Reject Markdown above the live budget before requesting its body");
     kobalt::setMemorySampleProvider({});
