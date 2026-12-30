@@ -54,6 +54,7 @@
 #include "../../extensions/embedded_font_cache.h"
 #include "../include/lvtinydom.h"
 #include "../include/lvstsheet.h"
+#include "../include/lvrend.h"
 #include <vector>
 #include <memory>
 #include <ft2build.h>
@@ -1951,6 +1952,11 @@ public:
         clearCache();
     }
 
+    // Blaze: a face selected along the chain can have a nearby static
+    // weight or a limited variation range. Do not pass that rounding on.
+    int fallbackWeight = 0;
+    int requestedFallbackWeight() const { return fallbackWeight ? fallbackWeight : getWeight(); }
+
     /// get fallback font for this font (when it is used as the main font)
     // Blaze: preserve_size returns the fallback at the nominal size, without x-height matching. Vertical runs use it.
     LVFontRef getFallbackFont(bool preserve_size=false) {
@@ -1960,10 +1966,10 @@ public:
         // while the slot advance stays unchanged, exaggerating and varying
         // the visible gaps between consecutive Japanese glyphs.
         if ( preserve_size )
-            return fontMan->GetNominalFallbackFont(_size, getWeight(), _italic!=0);
+            return fontMan->GetNominalFallbackFont(_size, requestedFallbackWeight(), _italic!=0);
         if ( _fallbackFontIsSet )
             return _fallbackFont;
-        _fallbackFont = fontMan->GetFallbackFont(_size, getWeight(), _italic!=0);
+        _fallbackFont = fontMan->GetFallbackFont(_size, requestedFallbackWeight(), _italic!=0);
         if ( fontMan->GetFallbackFontSizesAdjusted() ) {
             _fallbackFont = getVisuallyAdjustedOtherFont( _fallbackFont );
         }
@@ -1983,10 +1989,10 @@ public:
     LVFontRef getNextFallbackFont(bool preserve_size=false) {
         if ( preserve_size )
             return fontMan->GetNominalFallbackFont(
-                _size, getWeight(), _italic!=0, _faceName);
+                _size, requestedFallbackWeight(), _italic!=0, _faceName);
         if ( _nextFallbackFontIsSet )
             return _nextFallbackFont;
-        _nextFallbackFont = fontMan->GetFallbackFont(_size, getWeight(), _italic!=0, _faceName);
+        _nextFallbackFont = fontMan->GetFallbackFont(_size, requestedFallbackWeight(), _italic!=0, _faceName);
         if ( fontMan->GetFallbackFontSizesAdjusted() ) {
             _nextFallbackFont = getVisuallyAdjustedOtherFont( _nextFallbackFont );
         }
@@ -2004,7 +2010,7 @@ public:
         int other_adjusted_size = (_size * h + _size/2) / other_h; // round it
         if ( other_font->getSize() == other_adjusted_size )
             return other_font;
-        return fontMan->GetFont(other_adjusted_size, other_font->getWeight(), other_font->getItalic()!=0,
+        return fontMan->GetFont(other_adjusted_size, requestedFallbackWeight(), other_font->getItalic()!=0,
                             other_font->getFontFamily(), other_font->getTypeFace(), other_font->getFeatures(), -1);
     }
 
@@ -7924,6 +7930,12 @@ public:
     }
 };
 
+// Blaze: a primary font also holds its resolved fallback chain. Keep both
+// caches separate when the same requested weight can mean a different bold.
+static int lighterBaseOffset() {
+    return std::min(0, LVRendGetBaseFontWeight() - 400);
+}
+
 /// Cache key identifying one specific loaded font instance.
 struct LVFontInstanceKey {
     lUInt32 face_id;           // stable hash of (file, face_index, documentId)
@@ -7931,6 +7943,7 @@ struct LVFontInstanceKey {
     int     face_size;         // actual loaded size (may differ for monospace)
     int     features;          // OpenType features bitmap
     int     requested_weight;  // CSS-requested weight (e.g. 700); loadAndCache() synthesizes bold if face's wght axis differs
+    int     base_offset;
     bool    requested_italic;  // CSS-requested italic; loadAndCache() synthesizes italic if face.is_italic differs
     lUInt32 computed_variations_hash;   // LVFontVariations::hash() of computed axis values
 
@@ -7939,6 +7952,7 @@ struct LVFontInstanceKey {
             && size            == o.size
             && face_size       == o.face_size
             && features        == o.features
+            && base_offset     == o.base_offset
             && requested_weight == o.requested_weight
             && requested_italic == o.requested_italic
             && computed_variations_hash == o.computed_variations_hash;
@@ -7949,6 +7963,7 @@ struct LVFontInstanceKey {
         h = h * 31 + (lUInt32)(unsigned)face_size;
         h = h * 31 + (lUInt32)(unsigned)features;
         h = h * 31 + (lUInt32)(unsigned)requested_weight;
+        h = h * 31 + (lUInt32)base_offset;
         h = h * 31 + ((lUInt32)requested_italic);
         h = h * 31 + computed_variations_hash;
         return h;
@@ -8042,11 +8057,13 @@ private:
     struct NominalFallback {
         int size = 0;
         int weight = 0;
+        int baseOffset = 0;
         bool italic = false;
         LVFontRef font;
 
         bool matches(int px, int wght, bool slanted) const {
-            return !font.isNull() && size == px && weight == wght && italic == slanted;
+            return !font.isNull() && size == px && weight == wght && italic == slanted
+                    && baseOffset == lighterBaseOffset();
         }
     };
     struct NominalPair { NominalFallback current, previous; };
@@ -8259,7 +8276,7 @@ public:
                 _nominalFallback.resize(idx + 1);
             auto &slot = _nominalFallback[idx];
             slot.previous = slot.current;
-            slot.current = { size, weight, italic, font };
+            slot.current = { size, weight, lighterBaseOffset(), italic, font };
         }
         return font;
     }
@@ -9250,10 +9267,12 @@ public:
         font->setFeatures(features);
         font->setKerningMode(GetKerningMode());
         font->setFaceName(face.typeface);
+        font->fallbackWeight = weight;
 
         // Blaze: only suppress synthesis on the selected static face. Keep
         // the requested weight in the instance key and for missing glyphs.
-        if (weight < face.synth_bold_from && weight > loadWeight) {
+        const bool suppress = face.synth_bold_from > 0 && weight < face.synth_bold_from + key.base_offset;
+        if (suppress && weight > loadWeight) {
             font->keepRequestedWeight(weight);
         } else if (needsSynthWeight) {
         #ifdef USE_FT_EMBOLDEN
@@ -9277,7 +9296,7 @@ public:
                 smallVars.set(LVFONT_TAG_OPSZ, computed_variations.opsz * 0.75f);
             // Downscaled glyphs lose apparent stroke thickness, so request a bit
             // of extra weight on the small font to compensate.
-            int small_weight = weight + 100;
+            int small_weight = suppress ? weight : weight + 100;
             if (small_weight > 1000) small_weight = 1000;
             // Blaze: Use the selected face, with its variations. Matching the family again can lose a
             // chapter-scoped embedded face or choose a different weight face.
@@ -9308,6 +9327,7 @@ public:
         key.face_size        = face_size;
         key.features         = features;
         key.requested_weight = weight;
+        key.base_offset      = lighterBaseOffset();
         key.requested_italic = italic;
         key.computed_variations_hash = computed_variations.hash();
 

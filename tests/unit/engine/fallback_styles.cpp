@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 
 #include <lvfntman.h>
+#include <lvrend.h>
 #include <lvdrawbuf.h>
 #include <lvstream.h>
 #include <vector>
@@ -272,6 +273,24 @@ int main(int argc, char **argv)
             "Bundled CJK fallback must add strokes only from bold onwards");
     require(shapedPixels(semibold, lString32(U"ABC")) != shapedPixels(primary, lString32(U"ABC")),
             "The CJK weight rule changed synthetic Latin semibold");
+    const int savedBase = LVRendGetBaseFontWeight();
+    LVRendSetBaseFontWeight(380);
+    const auto lightBold =
+            fontMan->GetFont(64, 680, false, css_ff_serif, lString8("Noto Serif CJK JP"));
+    const auto lightPrimary =
+            fontMan->GetFont(64, 680, false, css_ff_serif, lString8("Instrument Serif"));
+    const auto lightFallback = shapedPixels(lightPrimary, markers);
+    LVRendSetBaseFontWeight(savedBase);
+    const auto normalPrimary =
+            fontMan->GetFont(64, 680, false, css_ff_serif, lString8("Instrument Serif"));
+    require(lightFallback != shapedPixels(normalPrimary, markers),
+            "A primary font reused its fallback after the base weight changed");
+    const auto normalBase =
+            fontMan->GetFont(64, 680, false, css_ff_serif, lString8("Noto Serif CJK JP"));
+    require(!lightBold.isNull() && !normalBase.isNull()
+                    && shapedPixels(lightBold, markers) != shapedPixels(normalBase, markers)
+                    && shapedPixels(normalBase, markers) == shapedPixels(cjk, markers),
+            "CJK bold lost the base weight adjustment or reused a cached weight");
     const auto cjkSemibold =
             fontMan->GetFont(64, 600, false, css_ff_serif, lString8("Noto Serif CJK SC"));
     const lString32 arabicWord(U"العربية");

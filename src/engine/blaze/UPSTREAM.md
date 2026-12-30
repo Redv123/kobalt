@@ -529,6 +529,8 @@ Many Chinese fonts have no vertical metrics or vertical glyph forms. Blaze then 
 
 Symbols such as `℃`, `★` and `※` stand upright, as Unicode specifies in UAX #50. Halfwidth katakana lie on their side. Combining marks and variation selectors stay with the character that they change. The curly quotation marks of Chinese fonts get the half-em slots of brackets.
 
+The CJK bold threshold follows a lighter base weight, and the primary and nominal fallback caches account for that adjustment. Each fallback passes the requested weight to the next face, even when its own available weights differ.
+
 Spacing follows JLReq in more places than in the original support. Tate-chu-yoko and ruby groups are spaced like ideographs, so they get the half em after `、` and before `「`. Latin text next to punctuation is spaced like an ideograph, without the quarter em that separates it from ideographs. Line breaking and drawing share one spacing function. A column does not start with a middle dot, colon, `！` or `？`. Emphasis marks are half the size of the text and skip punctuation. Text with ruby gets no marks, because they would cover the ruby or touch the next column. The `text-emphasis-style` property works as well as the shorthand. Justification also stretches the space next to ruby. All of this was reproduced with synthetic pages.
 
 A comparison of the same pages in WebKit and Chromium found more differences. Where both agreed with each other and with UAX #50 or JLReq, Blaze now does the same:
