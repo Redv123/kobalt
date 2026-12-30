@@ -2523,7 +2523,7 @@ void RenderRectAccessor::setPercentHeightBase( int height )
         _modified = true;
     }
 }
-void RenderRectAccessor::setLangNodeIndex( int idx )
+void RenderRectAccessor::setLangNodeIndex( int idx, int note_mode )
 {
     if ( _dirty ) {
         _dirty = false;
@@ -2532,7 +2532,8 @@ void RenderRectAccessor::setLangNodeIndex( int idx )
         rr_lock( _node );
 #endif
     }
-    if ( _lang_node_idx != idx ) {
+    if ( _lang_node_idx != idx || _note_mode != (unsigned)note_mode ) {
+        _note_mode = note_mode;
         _lang_node_idx = idx;
         _modified = true;
     }
@@ -24170,7 +24171,7 @@ static bool hasOnlyImage( LFormattedText * text )
 // 'int width' is the available width for the inner content, and so
 // caller must exclude block node padding from it.
 int ldomNode::renderFinalBlock(  LFormattedTextRef & frmtext, RenderRectAccessor * fmt, int width,
-                                BlockFloatFootprint * float_footprint, int context_writing_mode, bool footnote )
+                                BlockFloatFootprint * float_footprint, int context_writing_mode )
 {
     ASSERT_NODE_NOT_NULL;
     if ( !isElement() )
@@ -24194,8 +24195,10 @@ int ldomNode::renderFinalBlock(  LFormattedTextRef & frmtext, RenderRectAccessor
             }
         }
     }
-    if ( (footnote || effective_writing_mode == css_wm_inherit)
-            && context_writing_mode != css_wm_inherit ) {
+    // Blaze: a note can be reformatted for a backlink without any page context.
+    if ( fmt->getNoteWritingMode() != css_wm_inherit )
+        effective_writing_mode = fmt->getNoteWritingMode();
+    else if ( effective_writing_mode == css_wm_inherit && context_writing_mode != css_wm_inherit ) {
         effective_writing_mode = context_writing_mode;
     }
     bool writing_mode_is_resolved = effective_writing_mode != css_wm_inherit;

@@ -9767,8 +9767,11 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
             && (css_wm_is_vertical(block_writing_mode) != flow->isVertical()
                 || (flow->isVertical() && block_writing_mode != flow->getWritingMode())) ) {
         flow->switchWritingMode( block_writing_mode );
-        break_before = RN_SPLIT_ALWAYS;
-        break_after = RN_SPLIT_ALWAYS;
+        // A note changes axes outside the surrounding text's page sequence.
+        if (!isFootNoteBody) {
+            break_before = RN_SPLIT_ALWAYS;
+            break_after = RN_SPLIT_ALWAYS;
+        }
     }
     // If we have a carried initial-letter still active, and we meet a block
     // with HasFirstLetter (which may or may not be an initial-letter), clear
@@ -9797,10 +9800,8 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
     // Store lang node index if it's an erm_final node (it's only needed for these,
     // as the starting lang for renderFinalBlock())
     if ( m == erm_final ) {
-        if ( has_lang_attribute )
-            fmt.setLangNodeIndex( enode->getDataIndex() );
-        else
-            fmt.setLangNodeIndex( flow->getLangNodeIndex() );
+        fmt.setLangNodeIndex( has_lang_attribute ? enode->getDataIndex() : flow->getLangNodeIndex(),
+                              note_mode );
     }
     fmt.setX( x );
     fmt.setY( flow->getCurrentRelativeY() );
@@ -10520,8 +10521,7 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
                     // just above if there were floats.)
 
                 int final_h = enode->renderFinalBlock( txform, &fmt, inner_width,
-                                                       &float_footprint, flow->getWritingMode(),
-                                                       isFootNoteBody || flow->getPageContext()->insideFootnote() );
+                                                       &float_footprint, flow->getWritingMode() );
                 int vertical_used_inline_size = 0;
                 if ( flow->isVertical() ) {
                     int used_end = 0;
@@ -11565,7 +11565,7 @@ void DrawDocument( LVDrawBuf & drawbuf, ldomNode * enode, int x0, int y0, int dx
                 int page_writing_mode = draw_extra_info
                         ? draw_extra_info->writing_mode : css_wm_inherit;
                 enode->renderFinalBlock( txform, &fmt, inner_width,
-                                         NULL, page_writing_mode, draw_extra_info && draw_extra_info->drawing_footnote );
+                                         NULL, page_writing_mode );
                 fmt.push();
                 {
                     lvRect rc;

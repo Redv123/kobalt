@@ -2278,7 +2278,6 @@ void LVDocView::drawPageTo(LVDrawBuf * drawbuf, LVRendPageInfo & page,
 			int separator = edge - step * (footnote_margin / 3);
 			if ( has_footnotes ) {
 				draw_extra_info.draw_body_background = false;
-				draw_extra_info.drawing_footnote = true;
 				// Let glyphs overhang their line box up to the separator.
 				if ( vertical_lr ) {
 					draw_extra_info.content_overflow_clip.left = separator + 1;

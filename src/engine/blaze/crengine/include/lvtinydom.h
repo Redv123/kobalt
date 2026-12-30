@@ -904,7 +904,8 @@ public:
     int  getListPropNodeIndex();
     void setListPropNodeIndex( int idx );
     int  getLangNodeIndex();
-    void setLangNodeIndex( int idx );
+    void setLangNodeIndex( int idx, int note_mode=css_wm_inherit );
+    int getNoteWritingMode() { if (_dirty) getLangNodeIndex(); return _note_mode; }
 
     unsigned short getFlags();
     void setFlags( unsigned short flags );
@@ -1338,7 +1339,7 @@ public:
     /// formats final block
     int renderFinalBlock( LFormattedTextRef & frmtext, RenderRectAccessor * fmt, int width,
                               BlockFloatFootprint * float_footprint=NULL,
-                              int context_writing_mode=css_wm_inherit, bool footnote=false );
+                              int context_writing_mode=css_wm_inherit );
     /// Blaze: like getAbsRect(), in the axes of the closest box with a crossing
     /// writing mode. `box` is set to that box, or NULL when there is none.
     void getBoxRect( lvRect & rect, bool inner, ldomNode *& box );

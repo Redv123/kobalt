@@ -1215,10 +1215,25 @@ static void checkMixedBoxes()
                                "A page break inside a crossing block was ignored");
                    });
 
+    const auto checkNoteLink = [](EngineDocument &reader) {
+        const auto image = reader.image(0);
+        for (const auto &link : reader.pageLinks()) {
+            if (reader.linkDetails(link.source).label != QString::fromUtf8("返"))
+                continue;
+            require(!link.rectangles.isEmpty(), "Missing crossing note backlink geometry");
+            const auto rect = link.rectangles.first();
+            require(!ink(image.copy(rect)).isEmpty()
+                            && reader.annotationTokenAt(rect.center()).text
+                                    == QString::fromUtf8("返"),
+                    "Crossing note backlink missed its displayed character");
+            return;
+        }
+        require(false, "Missing crossing note backlink");
+    };
     // A footnote inside a crossing block goes to the page of its reference.
     render(
-            "<p>甲<a href='#n'>注</a></p><div class='v'><p>一二</p>"
-            "<aside id='n' style='-cr-hint:footnote-inpage'><p>三山五嶽天地玄黃宇宙洪荒日月盈昃辰宿列張</p></aside><p>四</p></div><p>乙</p>",
+            "<p id='r'>甲<a href='#n'>注</a></p><div class='v'><p>一二</p>"
+            "<aside id='n' style='-cr-hint:footnote-inpage'><p>三山五嶽天地玄黃宇宙洪荒日月盈昃辰宿列張天地玄黃宇宙洪荒<a href='#r'>返</a></p></aside><p>四</p></div><p>乙</p>",
             "",
             [&](EngineDocument &reader) {
                 auto *pages = ReaderFootnoteProbe::view(reader).getPageList();
@@ -1229,6 +1244,9 @@ static void checkMixedBoxes()
                         ink(page.copy(0, page.height() / 2, page.width(), page.height() / 2));
                 require(note.height() > 5 && note.width() > page.width() / 2,
                         "Crossing footnote has no visible glyph");
+                checkNoteLink(reader);
+                require(pageOf(reader, "一") == pageOf(reader, "四"),
+                        "A note split the two surrounding paragraphs");
                 require(pageOf(reader, "一") >= 0 && pageOf(reader, "四") >= 0
                                 && pageOf(reader, "乙") >= 0,
                         "A crossing block with a footnote lost text");
@@ -1239,11 +1257,15 @@ static void checkMixedBoxes()
         const auto withNote = [&](const QByteArray &glyph) {
             QImage page;
             render(
-                    "<p>甲<a href='#n'>注</a></p><div class='h'><p>一二</p>"
+                    "<p id='r'>甲<a href='#n'>注</a></p><div class='h'><p>一二</p>"
                     "<aside id='n' style='-cr-hint:footnote-inpage'><p>"
-                            + glyph + "</p></aside><p>四</p></div><p>乙</p>",
+                            + glyph + "<a href='#r'>返</a></p></aside><p>四</p></div><p>乙</p>",
                     "body{writing-mode:" + mode + "}",
-                    [&](EngineDocument &reader) { page = reader.image(0); }, "off", true);
+                    [&](EngineDocument &reader) {
+                        page = reader.image(0);
+                        checkNoteLink(reader);
+                    },
+                    "off", true);
             return page;
         };
         const QByteArray text = QByteArray("三山五嶽").repeated(8);
