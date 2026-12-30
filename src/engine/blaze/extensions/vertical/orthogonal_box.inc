@@ -499,6 +499,7 @@ struct OrthogonalDrawing
             info.vert_column_clip_right = 0;
             info.box_inline_size = 0;
         }
+        info.drawing_footnote = false;
         info.justification_page = NULL; // the box moves as a whole
         dx = width;
         dy = height;

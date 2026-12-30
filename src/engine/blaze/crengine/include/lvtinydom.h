@@ -1338,7 +1338,7 @@ public:
     /// formats final block
     int renderFinalBlock( LFormattedTextRef & frmtext, RenderRectAccessor * fmt, int width,
                               BlockFloatFootprint * float_footprint=NULL,
-                              int context_writing_mode=css_wm_inherit );
+                              int context_writing_mode=css_wm_inherit, bool footnote=false );
     /// Blaze: like getAbsRect(), in the axes of the closest box with a crossing
     /// writing mode. `box` is set to that box, or NULL when there is none.
     void getBoxRect( lvRect & rect, bool inner, ldomNode *& box );

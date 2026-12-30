@@ -1185,18 +1185,38 @@ static void checkMixedBoxes()
     // A footnote inside a crossing block goes to the page of its reference.
     render(
             "<p>甲<a href='#n'>注</a></p><div class='v'><p>一二</p>"
-            "<aside id='n' style='-cr-hint:footnote-inpage'><p>三</p></aside><p>四</p></div><p>乙</p>",
+            "<aside id='n' style='-cr-hint:footnote-inpage'><p>三山五嶽天地玄黃宇宙洪荒日月盈昃辰宿列張</p></aside><p>四</p></div><p>乙</p>",
             "",
             [&](EngineDocument &reader) {
                 auto *pages = ReaderFootnoteProbe::view(reader).getPageList();
                 require((*pages)[0]->footnotes.length() == 1,
                         "A footnote in a crossing block became part of the text");
+                const auto page = reader.image(0);
+                const auto note =
+                        ink(page.copy(0, page.height() / 2, page.width(), page.height() / 2));
+                require(note.height() > 5 && note.width() > page.width() / 2,
+                        "Crossing footnote has no visible glyph");
                 require(pageOf(reader, "一") >= 0 && pageOf(reader, "四") >= 0
                                 && pageOf(reader, "乙") >= 0,
                         "A crossing block with a footnote lost text");
             },
             "off", true);
 
+    for (const QByteArray mode : { "vertical-rl", "vertical-lr" }) {
+        const auto withNote = [&](const QByteArray &glyph) {
+            QImage page;
+            render(
+                    "<p>甲<a href='#n'>注</a></p><div class='h'><p>一二</p>"
+                    "<aside id='n' style='-cr-hint:footnote-inpage'><p>"
+                            + glyph + "</p></aside><p>四</p></div><p>乙</p>",
+                    "body{writing-mode:" + mode + "}",
+                    [&](EngineDocument &reader) { page = reader.image(0); }, "off", true);
+            return page;
+        };
+        const QByteArray text = QByteArray("三山五嶽").repeated(8);
+        require(withNote(text + "甲") != withNote(text + "乙"),
+                "A crossing note failed to wrap on the vertical page of its reference");
+    }
     render("<div id='lr' style='padding-block-start:48px;writing-mode:vertical-lr'><p>甲乙丙</p></div>",
            "body{writing-mode:vertical-rl}", [&](EngineDocument &reader) {
                auto *doc = ReaderFootnoteProbe::view(reader).getDocument();

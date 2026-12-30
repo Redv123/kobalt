@@ -150,6 +150,7 @@ typedef struct {
     bool is_left_page;
     bool is_right_page;
     bool draw_body_background;
+    bool drawing_footnote;
     lvRect body_background_clip;
     lvRect content_overflow_clip;
     // Blaze: the right edge anchors a vertical-rl column during drawing.

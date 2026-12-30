@@ -8705,7 +8705,10 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
         return;
     }
 
-    if ( renderOrthogonalBox(flow, enode, x, container_width, flags) )
+    // Blaze: a paragraph inheriting the surrounding chapter's mode must not
+    // become a separate crossing box inside a note moved to its reference.
+    if ( !flow->getPageContext()->insideFootnote()
+            && renderOrthogonalBox(flow, enode, x, container_width, flags) )
         return;
 
     css_style_ref_t style = enode->getStyle();
@@ -9753,7 +9756,10 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
     // crengine stores css_wm_inherit (0) for inheriting elements, so this only
     // fires on the few elements that explicitly set writing-mode.
     // A chapter without a declaration is horizontal, also in a vertical book.
-    const int block_writing_mode = enode->getNodeId() == el_DocFragment
+    // Blaze: lay out an in-page note on the axes of its first reference.
+    const int note_mode = flow->getPageContext()->insideFootnote() ? flow->getWritingMode()
+            : isFootNoteBody ? flow->getPageContext()->footnoteMode(footnoteIds) : 0;
+    const int block_writing_mode = note_mode ? note_mode : enode->getNodeId() == el_DocFragment
             ? enode->getDocument()->koblazeChapterWritingMode(enode) : style->writing_mode;
     if ( (m == erm_block || m == erm_final || m == erm_table)
             && block_writing_mode != css_wm_inherit
@@ -10514,7 +10520,8 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
                     // just above if there were floats.)
 
                 int final_h = enode->renderFinalBlock( txform, &fmt, inner_width,
-                                                       &float_footprint, flow->getWritingMode() );
+                                                       &float_footprint, flow->getWritingMode(),
+                                                       isFootNoteBody || flow->getPageContext()->insideFootnote() );
                 int vertical_used_inline_size = 0;
                 if ( flow->isVertical() ) {
                     int used_end = 0;
@@ -11558,7 +11565,7 @@ void DrawDocument( LVDrawBuf & drawbuf, ldomNode * enode, int x0, int y0, int dx
                 int page_writing_mode = draw_extra_info
                         ? draw_extra_info->writing_mode : css_wm_inherit;
                 enode->renderFinalBlock( txform, &fmt, inner_width,
-                                         NULL, page_writing_mode );
+                                         NULL, page_writing_mode, draw_extra_info && draw_extra_info->drawing_footnote );
                 fmt.push();
                 {
                     lvRect rc;

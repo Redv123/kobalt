@@ -24170,7 +24170,7 @@ static bool hasOnlyImage( LFormattedText * text )
 // 'int width' is the available width for the inner content, and so
 // caller must exclude block node padding from it.
 int ldomNode::renderFinalBlock(  LFormattedTextRef & frmtext, RenderRectAccessor * fmt, int width,
-                                BlockFloatFootprint * float_footprint, int context_writing_mode )
+                                BlockFloatFootprint * float_footprint, int context_writing_mode, bool footnote )
 {
     ASSERT_NODE_NOT_NULL;
     if ( !isElement() )
@@ -24194,7 +24194,7 @@ int ldomNode::renderFinalBlock(  LFormattedTextRef & frmtext, RenderRectAccessor
             }
         }
     }
-    if ( effective_writing_mode == css_wm_inherit
+    if ( (footnote || effective_writing_mode == css_wm_inherit)
             && context_writing_mode != css_wm_inherit ) {
         effective_writing_mode = context_writing_mode;
     }
