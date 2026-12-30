@@ -54,25 +54,21 @@ bool observeBluetoothUp(const void *manager)
     return up;
 }
 
-int initializeReaderHooks()
+} // namespace
+
+void kobalt::nickel_qt6::installBluetoothVetoHook()
 {
-    const int result = initializeReader();
-    if (result)
-        return result;
     bluetoothCaller =
             kobalt::resolveStandbyCaller("_ZN16BluetoothManager8stopScanEv", bluetoothVetoCaller);
-    if (bluetoothCaller) {
-        auto *nickel = dlopen("libnickel.so.1.0.0", RTLD_LAZY | RTLD_NOLOAD);
-        if (nickel) {
-            nativeBluetoothUp = reinterpret_cast<decltype(nativeBluetoothUp)>(
-                    nh_dlhook(nickel, "_ZNK16BluetoothManager2upEv",
-                              reinterpret_cast<void *>(observeBluetoothUp)));
-            dlclose(nickel);
-        }
-    }
-    return result;
+    if (!bluetoothCaller)
+        return;
+    auto *nickel = dlopen("libnickel.so.1.0.0", RTLD_LAZY | RTLD_NOLOAD);
+    if (!nickel)
+        return;
+    nativeBluetoothUp = reinterpret_cast<decltype(nativeBluetoothUp)>(nh_dlhook(
+            nickel, "_ZNK16BluetoothManager2upEv", reinterpret_cast<void *>(observeBluetoothUp)));
+    dlclose(nickel);
 }
-} // namespace
 
 static nh_hook readerHooks[] = {
     { .sym = "_ZN5Event12setExtraDataE4QMapI7QString8QVariantE",
@@ -307,11 +303,11 @@ static nh_info info = { .name = "Kobalt",
                         .uninstall_flag = KOBALT_CONFIG_DIR "/uninstall-now",
                         .uninstall_xflag = KOBALT_CONFIG_DIR "/" KOBALT_UNINSTALL_MARKER,
                         .failsafe_delay = 3 };
-NickelHook(.init = initializeReaderHooks, .info = &info, .hook = readerHooks,
+NickelHook(.init = initializeReader, .info = &info, .hook = readerHooks,
            .uninstall = uninstallReader);
 #else
 static nh_info info = { .name = "Kobalt",
                         .desc = "Native CREngine reader experiment",
                         .failsafe_delay = 3 };
-NickelHook(.init = initializeReaderHooks, .info = &info, .hook = readerHooks);
+NickelHook(.init = initializeReader, .info = &info, .hook = readerHooks);
 #endif
