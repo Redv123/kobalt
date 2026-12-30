@@ -72,7 +72,7 @@ Formats 26 and 27 can omit whole elements or store incorrect text. Their index d
 
 On opening an older parsed cache, Kobalt updates the optional Gutenberg page-note markers to version 2. Lists and block quotes can continue a labeled note. Source text, IDs and positions do not change.
 
-FictionBook and compressed FictionBook share format 4. Format 2 lacked the marks that hide empty annotations and titles, so those books need a fresh parse and page count. Plain text uses format 3. Their fingerprints include the document name and the UTF-8 bytes sent to Blaze.
+FictionBook and compressed FictionBook share format 5. Earlier versions lack the layout marks for repeated and adjacent headings and need a fresh parse and page count. Plain text uses format 3. Their fingerprints include the document name and the UTF-8 bytes sent to Blaze.
 
 Markdown starts at format 1. It stores a named document fragment for headings and saved source positions. Only the current Markdown format is accepted.
 

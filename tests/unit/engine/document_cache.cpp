@@ -102,9 +102,16 @@ void standaloneBooks()
                   "<annotation><p> </p></annotation></title-info></description>"
                   "<body><title><p/></title><section><title><p>Початок</p></title>"
                         + QByteArray("<p>Їжак і ґанок. В лесу растёт ёлка.</p>").repeated(800)
-                        + "</section><section><title><p>Кінець</p></title><p>Край.</p></section></body></FictionBook>"
+                        + "</section><section><title><p/></title><section><title><p>Кінець</p></title>"
+                          "<p>Край.</p></section></section><section><p>Додаток.</p></section></body></FictionBook>"
                 : QByteArray("<html><body>Literal markup</body></html>\n\n")
                         + QByteArray("Їжак і ґанок. В лесу растёт ёлка.\n\n").repeated(800);
+        if (name == "reading.fb2")
+            text.replace("<body><title><p/>", "<body><title><p> Початок </p>");
+        if (name == "reading.FB2.Zip")
+            text.replace("<body><title><p/></title>",
+                         "<body><title><p/></title><section><title><p>Частина</p></title>")
+                    .replace("</body>", "</section></body>");
         // Cross Blaze's automatic swap threshold without adding pages to render.
         if (fb2)
             text.insert(text.indexOf("<body>"), "<!--" + QByteArray(1100 * 1024, 'x') + "-->");
@@ -144,14 +151,22 @@ void standaloneBooks()
                     qPrintable("Wrong title: " + document.title()));
             if (fb2) {
                 require(document.author().contains("Франко"), "Missing FB2 author");
-                require(document.chapters().size() == 2
-                                && document.chapters().last().title == "Кінець",
+                const auto chapters = document.chapters();
+                const int nested = name.endsWith(".Zip") ? 1 : 0;
+                require(chapters.size() == 2 + nested && chapters[nested].title == "Початок"
+                                && chapters[nested].depth == nested
+                                && chapters.last().title == "Кінець"
+                                && chapters.last().depth == nested,
                         "FB2 section titles did not reach Contents");
             }
             while (!document.prepareSearch()) { }
             if (fb2)
-                require(!document.searchPage("Початок", 0).hits.isEmpty(),
-                        "Empty annotation or title inserted a blank first page");
+                require(document.searchPage("Початок", 0).hits.size() == 1
+                                && (!name.endsWith(".Zip")
+                                    || !document.searchPage("Частина", 0).hits.isEmpty())
+                                && !document.searchPage("ґанок", 0).hits.isEmpty()
+                                && !document.searchText("Додаток", {}, 1).hits.isEmpty(),
+                        "FB2 opening split across pages or unnamed section lost");
             require(!document.searchText("ґанок", {}, 5).hits.isEmpty(), "Missing Ukrainian text");
             require(!document.searchText("ёлка", {}, 5).hits.isEmpty(), "Missing Russian text");
             if (!fb2)
@@ -160,9 +175,9 @@ void standaloneBooks()
             if (pass > 0) {
                 require(document.openedFromCache() == (pass == 1),
                         qPrintable("Unexpected document cache result for " + name));
-                // Format 2 lacked the marks that suppress empty opening pages.
+                // Format 4 lacked the marks for adjacent headings.
                 if (pass == 1 && name == "reading.fb2")
-                    legacy = std::make_unique<DocumentCacheProbe>(document, 2);
+                    legacy = std::make_unique<DocumentCacheProbe>(document, 4);
                 require(document.page() > 0, "Lost standalone position");
             } else {
                 position = document.pageStart(document.pages() / 2);
