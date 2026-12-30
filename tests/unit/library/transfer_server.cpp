@@ -136,9 +136,8 @@ int main(int argc, char **argv)
                     && page.contains("accept=\"" + allowed.join(',').toUtf8() + ",.zip,")
                     && page.contains("application/epub+zip") && page.contains("application/zip"),
             "Browser picker hints must not broaden the receiver's allowlist");
-    for (const auto &suffix : allowed)
-        require(page.contains(suffix.mid(1).toUpper().toUtf8()),
-                "Transfer page must advertise accepted extensions");
+    require(page.contains("EPUB, KEPUB and more") && !page.contains("available memory"),
+            "The upload page should give a short format summary");
     expected.sort();
     allowed.sort();
     require(expected == allowed, "Review the transfer allowlist when built-in book formats change");

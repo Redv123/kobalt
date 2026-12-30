@@ -39,11 +39,7 @@ constexpr int idleTimeout = 10 * 60 * 1000;
 
 QByteArray uploadPage()
 {
-    QStringList labels;
-    for (const auto &suffix : localBookExtensions())
-        labels.append(suffix.mid(1).toUpper());
     return QByteArray(transferPage)
-            .replace("@FORMATS@", labels.join(", ").toUtf8())
             .replace("@EXTENSIONS@", localBookExtensions().join(',').toUtf8());
 }
 
