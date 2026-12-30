@@ -1,4 +1,5 @@
 #include "book_provider.h"
+#include "support/document_title.h"
 #include "local_resources.h"
 #include "fiction_book.h"
 #include "whole_book_memory.h"
@@ -15,14 +16,6 @@ QString bookSuffix(const QString &path)
 {
     return path.endsWith(".fb2.zip", Qt::CaseInsensitive) ? path.right(7)
                                                           : QFileInfo(path).suffix();
-}
-
-QString documentTitle(const QString &path)
-{
-    const QFileInfo info(path);
-    if (path.endsWith(".fb2.zip", Qt::CaseInsensitive))
-        return info.fileName().left(info.fileName().size() - 8);
-    return info.completeBaseName();
 }
 
 namespace {

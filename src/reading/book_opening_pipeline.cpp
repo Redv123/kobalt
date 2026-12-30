@@ -1,4 +1,5 @@
 #include "reader_session.h"
+#include "support/document_title.h"
 #include "background_diagnostic.h"
 #include "opening_job.h"
 #include "publication/book_provider.h"

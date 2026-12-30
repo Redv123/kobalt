@@ -1,4 +1,5 @@
 #include "library_store.h"
+#include "support/document_title.h"
 #include "support/qt_compat.h"
 #include "book_metadata.h"
 #include "support/diagnostics.h"

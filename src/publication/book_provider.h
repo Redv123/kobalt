@@ -25,7 +25,6 @@ struct BookRequest
 
 // Preserve the compound suffix when a host renames a private copy.
 QString bookSuffix(const QString &path);
-QString documentTitle(const QString &path);
 
 // A scan reads only the metadata needed to display the book on the shelf.
 struct BookPreview
