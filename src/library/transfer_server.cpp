@@ -382,12 +382,10 @@ private:
             }
         }
         if (replay.isEmpty()) {
-            // Check the source size before staging. For FB2.ZIP only the
-            // archive directory tells us how much memory the document needs.
+            // Only standalone documents need to fit entirely in memory.
             const auto *provider = BookProviders::builtIn().resolve({ name });
             if (provider && provider->input == BookProvider::Input::Document
-                && !name.endsWith(".fb2.zip", Qt::CaseInsensitive)
-                && remaining > documentByteBudget())
+                && provider->id != "fb2" && remaining > documentByteBudget())
                 return reply("413 Content Too Large",
                              "This document exceeds the reader's available memory.");
             const auto staging = session.directory + "/.kobalt-transfer";
@@ -434,15 +432,16 @@ private:
             return;
         if (!file->flush() || ::fsync(file->handle()) || !file->seek(0))
             return reply("507 Insufficient Storage", "Could not save this book.");
-        const auto result = inspectTransferBook(*file, session.status.receiving);
+        const auto result =
+                inspectTransferBook(*file, session.status.receiving, &session.cancelled);
+        if (session.cancelled.load())
+            return;
         if (result == BookPreview::Result::Deferred)
             return reply("413 Content Too Large",
                          "This document exceeds the reader's available memory.");
         if (result != BookPreview::Result::Ok)
             return reply("422 Unprocessable Content",
                          "Choose a readable, DRM-free book in the selected format.");
-        if (session.cancelled.load())
-            return;
         if (!mounted(session.directory, session.requiredMount))
             return reply("507 Insufficient Storage", "Storage is no longer available.");
         const auto match = session.duplicate(*file, crc, fileBytes);

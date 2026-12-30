@@ -5,6 +5,7 @@
 #include "check.h"
 #include "../publication/zip_fixture.h"
 #include <QCoreApplication>
+#include <QBuffer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -250,6 +251,20 @@ int main(int argc, char **argv)
     upload("read.markdown", "# Another heading");
     const QByteArray fb2 =
             "<FictionBook><body><section><p>Книга</p></section></body></FictionBook>";
+    kobalt::setMemorySampleProvider([] { return kobalt::MemorySample{ 500000, 104096 }; });
+    const auto longBook = QByteArray("<FictionBook><body><section>")
+            + QByteArray("<p>Глава</p>").repeated(40000) + "</section></body></FictionBook>";
+    QBuffer cancelledSource;
+    cancelledSource.setData(longBook);
+    const std::atomic_bool cancelled{ true };
+    require(cancelledSource.open(QIODevice::ReadOnly)
+                    && inspectTransferBook(cancelledSource, "long.fb2", &cancelled)
+                            != kobalt::BookPreview::Result::Ok
+                    && cancelledSource.pos() == 0,
+            "Cancelled upload must stop before reading the book");
+    upload("long.fb2", longBook);
+    upload("long.fb2.zip", kobalt::test::zipFixture::zip({ { "long.fb2", longBook } }, {}, true));
+    kobalt::setMemorySampleProvider({});
     upload("book.fb2", fb2);
     upload("book.FB2.Zip", kobalt::test::zipFixture::zip({ { "book.fb2", fb2 } }, {}, true));
     const auto revision = kobalt::test::zipFixture::zip({ { "revision.fb2", fb2 } });

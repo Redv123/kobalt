@@ -1,4 +1,5 @@
 #include "book_metadata.h"
+#include "publication/fiction_book.h"
 #include "publication/metadata_direction.h"
 #include "publication/book_cover.h"
 #include "publication/publication.h"
@@ -243,7 +244,8 @@ int bookExtensionStart(const QString &name)
     return -1;
 }
 
-BookPreview::Result inspectTransferBook(QIODevice &source, const QString &name)
+BookPreview::Result inspectTransferBook(QIODevice &source, const QString &name,
+                                        const std::atomic_bool *cancelled)
 {
     using Result = BookPreview::Result;
     const auto *provider = BookProviders::builtIn().resolve({ name });
@@ -251,12 +253,16 @@ BookPreview::Result inspectTransferBook(QIODevice &source, const QString &name)
         return Result::Unreadable;
     if (provider->isLocalEpub())
         return validTransferEpub(source) ? Result::Ok : Result::Unreadable;
-    return provider->preview ? provider->preview(source, name, {}).result : Result::Unreadable;
+    return provider->preview ? readBookMetadata(source, name, {}, cancelled).result
+                             : Result::Unreadable;
 }
 
-BookMetadata readBookMetadata(QIODevice &source, const QString &name, QSize maxCover)
+BookMetadata readBookMetadata(QIODevice &source, const QString &name, QSize maxCover,
+                              const std::atomic_bool *cancelled)
 {
     const auto *provider = BookProviders::builtIn().resolve({ name });
+    if (cancelled && provider && provider->id == "fb2")
+        return previewFictionBook(source, name, maxCover, cancelled);
     if (provider && provider->preview)
         return provider->preview(source, name, maxCover);
     return readBookMetadata(source, maxCover);
