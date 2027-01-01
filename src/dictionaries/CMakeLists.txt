@@ -1,5 +1,6 @@
 add_library(kobalt_dictionaries STATIC
     cjk_lookup.cpp
+    ja_yomitan.cpp
     kobo_dicthtml.cpp
     manager.cpp
     stardict.cpp)
