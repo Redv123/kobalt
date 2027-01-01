@@ -249,7 +249,8 @@ void DictionaryWordController::lookupSelection(const TextRange &selection, Selec
                 const auto lookup = lookupSelectionText(
                         *guard->dictionary, guard->book.identity(),
                         CjkLookupRange{ range.start, range.end, range.text, range.lookupForward,
-                                        range.lookupPrefix },
+                                        range.lookupPrefix, range.lookupBackward,
+                                        range.lookupAfter },
                         guard->book.session()->state().value("language").toString(),
                         actions.expand);
                 const auto &result = lookup.result;

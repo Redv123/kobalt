@@ -1,382 +1,151 @@
 #include "dictionaries/cjk_lookup.h"
+#include "dictionaries/ja_yomitan.h"
 #include "support/cjk_text.h"
 #include <QSet>
 #include <QVector>
+#include <algorithm>
+#include <cstring>
 
 namespace kobalt {
 namespace {
-constexpr unsigned kIchidan = 1u << 0; // v1 (一段)
-constexpr unsigned kGodan = 1u << 1; // v5 (五段)
-constexpr unsigned kIAdj = 1u << 2; // adj-i (い形容詞)
-constexpr unsigned kSuru = 1u << 3; // vs (サ変)
-constexpr unsigned kKuru = 1u << 4; // vk (カ変)
-constexpr unsigned kStem = 1u << 5; // masu-stem / ren'youkei intermediate
-constexpr unsigned kTe = 1u << 6; // te/de intermediate
-constexpr unsigned kVerb = kIchidan | kGodan | kSuru | kKuru;
-constexpr unsigned kAny = kVerb | kIAdj;
 
-struct Rule
+constexpr int kMaxCandidates = 64;
+constexpr int kFormsPerSubstring = 16;
+constexpr int kPrefixBudget = 12;
+
+struct ExtraLemma
 {
-    const char *kanaIn; // inflected ending to match
-    const char *kanaOut; // replacement ending
-    unsigned rulesIn; // required condition bits; 0 matches only the surface form
-    unsigned rulesOut; // resulting condition bits after applying rule
+    const char *surface;
+    const char *lemma;
+    const char *reason;
 };
 
-// Yomichan-style Japanese suffix-replacement rules. A rule matches when the
-// current term ends with `kanaIn` and either the term is the surface form
-// (no condition bits yet) or it shares a bit with `rulesIn`.
-const Rule kDeinflectionRules[] = {
-    // --- Progressive / auxiliary chains (reduce to te/de form, then recurse) ---
-    { "ています", "て", 0, kTe },
-    { "ていません", "て", 0, kTe },
-    { "ていました", "て", 0, kTe },
-    { "ていませんでした", "て", 0, kTe },
-    { "ている", "て", 0, kTe },
-    { "ていない", "て", 0, kTe },
-    { "ていた", "て", 0, kTe },
-    { "ていなかった", "て", 0, kTe },
-    { "ていて", "て", 0, kTe },
-    { "ていれば", "て", 0, kTe },
-    { "ていられる", "て", 0, kTe },
-    { "てる", "て", 0, kTe },
-    { "てない", "て", 0, kTe },
-    { "てた", "て", 0, kTe },
-    { "てなかった", "て", 0, kTe },
-    { "ておく", "て", 0, kTe },
-    { "ておいた", "て", 0, kTe },
-    { "ておきます", "て", 0, kTe },
-    { "ておきました", "て", 0, kTe },
-    { "とく", "て", 0, kTe },
-    { "といた", "て", 0, kTe },
-    { "てしまう", "て", 0, kTe },
-    { "てしまった", "て", 0, kTe },
-    { "てしまいます", "て", 0, kTe },
-    { "てしまいました", "て", 0, kTe },
-    { "ちゃう", "て", 0, kTe },
-    { "ちゃった", "て", 0, kTe },
-    { "てみる", "て", 0, kTe },
-    { "てみた", "て", 0, kTe },
-    { "てみます", "て", 0, kTe },
-    { "てみました", "て", 0, kTe },
-    { "てくる", "て", 0, kTe },
-    { "てきた", "て", 0, kTe },
-    { "ていく", "て", 0, kTe },
-    { "ていった", "て", 0, kTe },
-    { "てある", "て", 0, kTe },
-    { "てあった", "て", 0, kTe },
-    { "てください", "て", 0, kTe },
-    { "てくれ", "て", 0, kTe },
-    { "てくれる", "て", 0, kTe },
-    { "てくれた", "て", 0, kTe },
-    { "てあげる", "て", 0, kTe },
-    { "てあげた", "て", 0, kTe },
-    { "てもらう", "て", 0, kTe },
-    { "てもらった", "て", 0, kTe },
-    { "でいます", "で", 0, kTe },
-    { "でいません", "で", 0, kTe },
-    { "でいました", "で", 0, kTe },
-    { "でいませんでした", "で", 0, kTe },
-    { "でいる", "で", 0, kTe },
-    { "でいない", "で", 0, kTe },
-    { "でいた", "で", 0, kTe },
-    { "でいなかった", "で", 0, kTe },
-    { "でいて", "で", 0, kTe },
-    { "でる", "で", 0, kTe },
-    { "でない", "で", 0, kTe },
-    { "でた", "で", 0, kTe },
-    { "でなかった", "で", 0, kTe },
-    { "でおく", "で", 0, kTe },
-    { "でおいた", "で", 0, kTe },
-    { "どく", "で", 0, kTe },
-    { "どいた", "で", 0, kTe },
-    { "でしまう", "で", 0, kTe },
-    { "でしまった", "で", 0, kTe },
-    { "じゃう", "で", 0, kTe },
-    { "じゃった", "で", 0, kTe },
-    { "でみる", "で", 0, kTe },
-    { "でみた", "で", 0, kTe },
-    { "でくる", "で", 0, kTe },
-    { "できた", "で", 0, kTe },
-    { "でいく", "で", 0, kTe },
-    { "でいった", "で", 0, kTe },
-    { "である", "で", 0, kTe },
-    { "であった", "で", 0, kTe },
-    { "でください", "で", 0, kTe },
-    { "でくれる", "で", 0, kTe },
-    { "でくれた", "で", 0, kTe },
-
-    // --- Polite (-ます) -> masu-stem ---
-    { "ませんでした", "", 0, kStem },
-    { "ましょう", "", 0, kStem },
-    { "ました", "", 0, kStem },
-    { "ません", "", 0, kStem },
-    { "まして", "", 0, kStem },
-    { "ます", "", 0, kStem },
-    { "なさい", "", 0, kStem },
-    { "ながら", "", 0, kStem },
-    { "やすい", "", kIAdj, kStem },
-    { "にくい", "", kIAdj, kStem },
-    { "すぎる", "", kIchidan, kStem },
-    { "過ぎる", "", kIchidan, kStem },
-    { "たい", "", kIAdj, kStem },
-    { "そう", "", 0, kStem },
-
-    // --- Masu-stem -> dictionary form ---
-    { "", "る", kStem, kIchidan },
-    { "い", "う", kStem, kGodan },
-    { "き", "く", kStem, kGodan },
-    { "ぎ", "ぐ", kStem, kGodan },
-    { "し", "す", kStem, kGodan },
-    { "ち", "つ", kStem, kGodan },
-    { "に", "ぬ", kStem, kGodan },
-    { "び", "ぶ", kStem, kGodan },
-    { "み", "む", kStem, kGodan },
-    { "り", "る", kStem, kGodan },
-    { "し", "する", kStem, kSuru },
-    { "き", "くる", kStem, kKuru },
-    { "来", "来る", kStem, kKuru },
-
-    // --- Past / Te / Tara / Tari ---
-    { "た", "る", 0, kIchidan },
-    { "て", "る", kTe, kIchidan },
-    { "たら", "る", 0, kIchidan },
-    { "たり", "る", 0, kIchidan },
-    { "った", "う", 0, kGodan },
-    { "った", "つ", 0, kGodan },
-    { "った", "る", 0, kGodan },
-    { "って", "う", kTe, kGodan },
-    { "って", "つ", kTe, kGodan },
-    { "って", "る", kTe, kGodan },
-    { "ったら", "う", 0, kGodan },
-    { "ったら", "つ", 0, kGodan },
-    { "ったら", "る", 0, kGodan },
-    { "ったり", "う", 0, kGodan },
-    { "ったり", "つ", 0, kGodan },
-    { "ったり", "る", 0, kGodan },
-    { "行った", "行く", 0, kGodan },
-    { "行って", "行く", kTe, kGodan },
-    { "行ったら", "行く", 0, kGodan },
-    { "いた", "く", 0, kGodan },
-    { "いて", "く", kTe, kGodan },
-    { "いたら", "く", 0, kGodan },
-    { "いたり", "く", 0, kGodan },
-    { "いだ", "ぐ", 0, kGodan },
-    { "いで", "ぐ", kTe, kGodan },
-    { "いだら", "ぐ", 0, kGodan },
-    { "いだり", "ぐ", 0, kGodan },
-    { "した", "す", 0, kGodan },
-    { "して", "す", kTe, kGodan },
-    { "したら", "す", 0, kGodan },
-    { "したり", "す", 0, kGodan },
-    { "んだ", "ぬ", 0, kGodan },
-    { "んだ", "ぶ", 0, kGodan },
-    { "んだ", "む", 0, kGodan },
-    { "んで", "ぬ", kTe, kGodan },
-    { "んで", "ぶ", kTe, kGodan },
-    { "んで", "む", kTe, kGodan },
-    { "んだら", "ぬ", 0, kGodan },
-    { "んだら", "ぶ", 0, kGodan },
-    { "んだら", "む", 0, kGodan },
-    { "んだり", "ぬ", 0, kGodan },
-    { "んだり", "ぶ", 0, kGodan },
-    { "んだり", "む", 0, kGodan },
-    { "した", "する", 0, kSuru },
-    { "して", "する", kTe, kSuru },
-    { "したら", "する", 0, kSuru },
-    { "したり", "する", 0, kSuru },
-    { "きた", "くる", 0, kKuru },
-    { "きて", "くる", kTe, kKuru },
-    { "来た", "来る", 0, kKuru },
-    { "来て", "来る", kTe, kKuru },
-
-    // --- I-adjective inflections ---
-    { "くなかった", "い", 0, kIAdj },
-    { "くなくて", "い", 0, kIAdj },
-    { "くない", "い", 0, kIAdj },
-    { "かったら", "い", 0, kIAdj },
-    { "かったり", "い", 0, kIAdj },
-    { "かった", "い", 0, kIAdj },
-    { "ければ", "い", 0, kIAdj },
-    { "くて", "い", 0, kIAdj },
-    { "く", "い", 0, kIAdj },
-    { "さ", "い", 0, kIAdj },
-
-    // --- Negative (-ない / -ず / -ぬ / -ん) ---
-    // Note: -ない itself conjugates as an i-adjective, so e.g. 食べなかった -> 食べない -> 食べる.
-    { "ない", "る", kIAdj, kIchidan },
-    { "わない", "う", kIAdj, kGodan },
-    { "かない", "く", kIAdj, kGodan },
-    { "がない", "ぐ", kIAdj, kGodan },
-    { "さない", "す", kIAdj, kGodan },
-    { "たない", "つ", kIAdj, kGodan },
-    { "なない", "ぬ", kIAdj, kGodan },
-    { "ばない", "ぶ", kIAdj, kGodan },
-    { "まない", "む", kIAdj, kGodan },
-    { "らない", "る", kIAdj, kGodan },
-    { "しない", "する", kIAdj, kSuru },
-    { "こない", "くる", kIAdj, kKuru },
-    { "来ない", "来る", kIAdj, kKuru },
-    { "ず", "る", 0, kIchidan },
-    { "わず", "う", 0, kGodan },
-    { "かず", "く", 0, kGodan },
-    { "がず", "ぐ", 0, kGodan },
-    { "さず", "す", 0, kGodan },
-    { "たず", "つ", 0, kGodan },
-    { "なず", "ぬ", 0, kGodan },
-    { "ばず", "ぶ", 0, kGodan },
-    { "まず", "む", 0, kGodan },
-    { "らず", "る", 0, kGodan },
-    { "せず", "する", 0, kSuru },
-    { "こず", "くる", 0, kKuru },
-    { "来ず", "来る", 0, kKuru },
-    { "ぬ", "る", 0, kIchidan },
-    { "わぬ", "う", 0, kGodan },
-    { "かぬ", "く", 0, kGodan },
-    { "がぬ", "ぐ", 0, kGodan },
-    { "さぬ", "す", 0, kGodan },
-    { "たぬ", "つ", 0, kGodan },
-    { "なぬ", "ぬ", 0, kGodan },
-    { "ばぬ", "ぶ", 0, kGodan },
-    { "まぬ", "む", 0, kGodan },
-    { "らぬ", "る", 0, kGodan },
-    { "せぬ", "する", 0, kSuru },
-
-    // --- Causative-passive ---
-    { "させられる", "る", kIchidan, kIchidan },
-    { "わされる", "う", kIchidan, kGodan },
-    { "かされる", "く", kIchidan, kGodan },
-    { "がされる", "ぐ", kIchidan, kGodan },
-    { "たされる", "つ", kIchidan, kGodan },
-    { "なされる", "ぬ", kIchidan, kGodan },
-    { "ばされる", "ぶ", kIchidan, kGodan },
-    { "まされる", "む", kIchidan, kGodan },
-    { "らされる", "る", kIchidan, kGodan },
-
-    // --- Passive / Potential / Causative (result is ichidan, so chains like 食べられなかった work) ---
-    { "られる", "る", kIchidan, kIchidan },
-    { "させる", "る", kIchidan, kIchidan },
-    { "われる", "う", kIchidan, kGodan },
-    { "かれる", "く", kIchidan, kGodan },
-    { "がれる", "ぐ", kIchidan, kGodan },
-    { "される", "す", kIchidan, kGodan },
-    { "たれる", "つ", kIchidan, kGodan },
-    { "なれる", "ぬ", kIchidan, kGodan },
-    { "ばれる", "ぶ", kIchidan, kGodan },
-    { "まれる", "む", kIchidan, kGodan },
-    { "られる", "る", kIchidan, kGodan },
-    { "わせる", "う", kIchidan, kGodan },
-    { "かせる", "く", kIchidan, kGodan },
-    { "がせる", "ぐ", kIchidan, kGodan },
-    { "させる", "す", kIchidan, kGodan },
-    { "たせる", "つ", kIchidan, kGodan },
-    { "なせる", "ぬ", kIchidan, kGodan },
-    { "ばせる", "ぶ", kIchidan, kGodan },
-    { "ませる", "む", kIchidan, kGodan },
-    { "らせる", "る", kIchidan, kGodan },
-    { "える", "う", kIchidan, kGodan },
-    { "ける", "く", kIchidan, kGodan },
-    { "げる", "ぐ", kIchidan, kGodan },
-    { "せる", "す", kIchidan, kGodan },
-    { "てる", "つ", kIchidan, kGodan },
-    { "ねる", "ぬ", kIchidan, kGodan },
-    { "べる", "ぶ", kIchidan, kGodan },
-    { "める", "む", kIchidan, kGodan },
-    { "れる", "る", kIchidan, kGodan | kIchidan },
-    { "される", "する", kIchidan, kSuru },
-    { "させる", "する", kIchidan, kSuru },
-    { "できる", "する", kIchidan, kSuru },
-    { "こられる", "くる", kIchidan, kKuru },
-    { "来られる", "来る", kIchidan, kKuru },
-    { "こさせる", "くる", kIchidan, kKuru },
-    { "来させる", "来る", kIchidan, kKuru },
-
-    // --- Conditional (-ば) ---
-    { "れば", "る", 0, kIchidan | kGodan },
-    { "えば", "う", 0, kGodan },
-    { "けば", "く", 0, kGodan },
-    { "げば", "ぐ", 0, kGodan },
-    { "せば", "す", 0, kGodan },
-    { "てば", "つ", 0, kGodan },
-    { "ねば", "ぬ", 0, kGodan },
-    { "べば", "ぶ", 0, kGodan },
-    { "めば", "む", 0, kGodan },
-    { "すれば", "する", 0, kSuru },
-    { "くれば", "くる", 0, kKuru },
-    { "来れば", "来る", 0, kKuru },
-
-    // --- Volitional ---
-    { "よう", "る", 0, kIchidan },
-    { "おう", "う", 0, kGodan },
-    { "こう", "く", 0, kGodan },
-    { "ごう", "ぐ", 0, kGodan },
-    { "そう", "す", 0, kGodan },
-    { "とう", "つ", 0, kGodan },
-    { "のう", "ぬ", 0, kGodan },
-    { "ぼう", "ぶ", 0, kGodan },
-    { "もう", "む", 0, kGodan },
-    { "ろう", "る", 0, kGodan },
-    { "しよう", "する", 0, kSuru },
-    { "こよう", "くる", 0, kKuru },
-    { "来よう", "来る", 0, kKuru },
-
-    // --- Imperative ---
-    { "ろ", "る", 0, kIchidan },
-    { "よ", "る", 0, kIchidan },
-    { "しろ", "する", 0, kSuru },
-    { "せよ", "する", 0, kSuru },
-    { "こい", "くる", 0, kKuru },
-    { "来い", "来る", 0, kKuru },
+// Deinflections Yomitan does not make, tried before its results.
+constexpr ExtraLemma kExtraLemmas[] = {
+    { "\xE3\x81\xA0\xE3\x81\xA3\xE3\x81\x9F", "\xE3\x81\xA0", "\xE9\x81\x8E\xE5\x8E\xBB" }, // だった -> だ (過去)
+    { "\xE3\x81\xA0\xE3\x81\xA3\xE3\x81\x9F\xE3\x82\x89", "\xE3\x81\xA0", "\xE9\x81\x8E\xE5\x8E\xBB" }, // だったら -> だ
+    { "\xE3\x81\xA0\xE3\x81\xA3\xE3\x81\x9F\xE3\x82\x8A", "\xE3\x81\xA0", "\xE9\x81\x8E\xE5\x8E\xBB" }, // だったり -> だ
 };
 
+// Godan verbs whose past/te forms coincide (〜った, 〜んだ) and are both headwords.
+// Each pair is { preferred, dispreferred }, chosen from corpus counts in three novels.
+constexpr const char *kPreferredLemma[][2] = {
+    { "進む", "進ぶ" }, { "勝つ", "勝る" }, { "纏う", "纏る" }, { "疑う", "疑る" },
+    { "繕う", "繕る" }, { "覆う", "覆る" }, { "装う", "装る" }, { "穿つ", "穿る" },
+    { "競う", "競る" }, { "荒む", "荒ぶ" },
+};
+
+struct AliasRow
+{
+    const char *surface;
+    const char *lemma;
+    const char *reading;
+};
+
+// Writings 大辞泉 lacks -> its headword [, reading of the entry to show first],
+// from JMdict; sorted by UTF-8 strcmp.
+const AliasRow kKanaAlias[] = {
+#include "ja_alias_table.inc"
+};
+
+constexpr size_t kAliasCount = sizeof(kKanaAlias) / sizeof(kKanaAlias[0]);
 
 bool isKanaScalar(char32_t scalar)
 {
-    const auto script = QChar::script(scalar);
-    return script == QChar::Script_Hiragana || script == QChar::Script_Katakana
+    return (scalar >= 0x3041 && scalar <= 0x309F) || (scalar >= 0x30A1 && scalar <= 0x30FF)
             || scalar == 0x30FC;
 }
 
-struct CompiledRule
+bool isKanjiScalar(char32_t scalar)
 {
-    QString in, out;
-    unsigned rulesIn, rulesOut;
-};
-
-const QVector<CompiledRule> &compiledRules()
-{
-    static const QVector<CompiledRule> rules = [] {
-        QVector<CompiledRule> list;
-        for (const auto &raw : kDeinflectionRules)
-            list.append({ QString::fromUtf8(raw.kanaIn), QString::fromUtf8(raw.kanaOut),
-                          raw.rulesIn, raw.rulesOut });
-        return list;
-    }();
-    return rules;
+    return (scalar >= 0x4E00 && scalar <= 0x9FFF) || (scalar >= 0x3400 && scalar <= 0x4DBF)
+            || (scalar >= 0xF900 && scalar <= 0xFAFF) || (scalar >= 0x20000 && scalar <= 0x2FA1F)
+            || scalar == 0x3005 || scalar == 0x3006;
 }
 
-// Candidates per substring: the surface form and at most this many dictionary forms.
-constexpr int formsPerSubstring = 3;
-// Each candidate is a dictionary lookup on the GUI thread, so the groups
-// have fixed shares. Longer groups are dropped first.
-constexpr int forwardBudget = 14;
-constexpr int prefixBudget = 6;
+char32_t firstScalar(const QString &s)
+{
+    const auto cps = s.toUcs4();
+    return cps.isEmpty() ? 0 : char32_t(cps.first());
+}
+
+// Hiragana that may follow an imperative (見ろよ, 逃げろと, 待てっ, 歩けぇ).
+bool imperativeFollowerOk(char32_t next)
+{
+    if (next < 0x3041 || next > 0x309F)
+        return true;
+    return next == 0x3088 || next == 0x3068 || next == 0x3063 || next == 0x3047;
+}
 
 using Group = QVector<CjkLookupCandidate>;
 
-Group group(const QString &text, const QString &start, const QString &end, bool japanese)
+void appendYomitanCandidates(Group &g, const QString &surface, const QString &start,
+                             const QString &end, int startIdx, int endIdx, char32_t nextCp)
 {
-    Group out{ { text, start, end } };
-    if (japanese) {
-        const auto forms = deinflectJapanese(text);
-        for (int i = 0; i < forms.size() && i < formsPerSubstring; ++i)
-            out.append({ forms[i], start, end });
+    static const int tImperative = jaYtTransformIndex("imperative");
+    static const int tGe = jaYtTransformIndex("-げ");
+    const auto results = jaYtTransform(surface);
+    const bool endsKi = surface.endsWith(QChar(0x6C17)); // 気
+    for (int i = 1; i < results.size() && g.size() < kFormsPerSubstring; ++i) {
+        const auto &r = results[i];
+        if ((r.conditions & kJaYtDictForms) == 0 || r.text == surface)
+            continue;
+        const int lemmaCps = r.text.toUcs4().size();
+        if (lemmaCps < 2)
+            continue;
+        bool hasGe = false;
+        for (const short t : r.chain) {
+            if (t == tGe) {
+                hasGe = true;
+                break;
+            }
+        }
+        if (hasGe && endsKi && lemmaCps < 3)
+            continue;
+        if (!r.chain.isEmpty() && r.chain[0] == tImperative && !imperativeFollowerOk(nextCp))
+            continue;
+        int dup = -1;
+        for (int k = 1; k < g.size(); ++k) {
+            if (g[k].query == r.text) {
+                dup = k;
+                break;
+            }
+        }
+        if (dup >= 0) {
+            g[dup].posRequired |= (r.conditions & kJaYtDictForms);
+            continue;
+        }
+        QString reason;
+        for (int k = r.chain.size() - 1; k >= 0; --k) {
+            if (!reason.isEmpty())
+                reason += QChar(0x3001); // 、
+            reason += jaYtTransformName(r.chain[k]);
+        }
+        g.append({ r.text, start, end, surface, reason, r.conditions & kJaYtDictForms, startIdx,
+                   endIdx });
     }
-    return out;
+}
+
+Group makeGroup(const QString &surface, const QString &start, const QString &end, int startIdx,
+                int endIdx, bool japanese, char32_t nextCp)
+{
+    Group g;
+    g.append({ surface, start, end, surface, {}, 0, startIdx, endIdx });
+    if (japanese) {
+        const QByteArray utf8 = surface.toUtf8();
+        for (const auto &extra : kExtraLemmas) {
+            if (utf8 != extra.surface)
+                continue;
+            g.append({ QString::fromUtf8(extra.lemma), start, end, surface,
+                       QString::fromUtf8(extra.reason), 0, startIdx, endIdx });
+        }
+        appendYomitanCandidates(g, surface, start, end, startIdx, endIdx, nextCp);
+    }
+    return g;
 }
 
 // Keeps the shortest groups that fit in `budget`, then lists them longest first.
-void appendLongestFirst(QVector<Group> shortestFirst, int budget, Group &out)
+void appendLongestFirstBudget(QVector<Group> &shortestFirst, int budget, Group &out)
 {
     int used = 0, kept = 0;
     for (; kept < shortestFirst.size(); ++kept) {
@@ -389,6 +158,83 @@ void appendLongestFirst(QVector<Group> shortestFirst, int budget, Group &out)
     for (int i = kept - 1; i >= 0; --i)
         out += shortestFirst[i];
 }
+
+const AliasRow *findAliasBegin(const char *queryUtf8)
+{
+    const auto it = std::lower_bound(
+            kKanaAlias, kKanaAlias + kAliasCount, queryUtf8,
+            [](const AliasRow &row, const char *key) { return std::strcmp(row.surface, key) < 0; });
+    if (it == kKanaAlias + kAliasCount || std::strcmp(it->surface, queryUtf8) != 0)
+        return nullptr;
+    return it;
+}
+
+// The reading the alias surface -> lemma names, or empty when there is no such
+// row, it has no reading, or two rows disagree (お札 is おふだ and おさつ).
+QString aliasReading(const char *surfaceUtf8, const char *lemmaUtf8)
+{
+    const AliasRow *row = findAliasBegin(surfaceUtf8);
+    if (!row)
+        return {};
+    const char *reading = nullptr;
+    for (; row < kKanaAlias + kAliasCount && std::strcmp(row->surface, surfaceUtf8) == 0; ++row) {
+        if (std::strcmp(row->lemma, lemmaUtf8) != 0 || !row->reading[0])
+            continue;
+        if (reading && std::strcmp(reading, row->reading) != 0)
+            return {};
+        reading = row->reading;
+    }
+    return reading ? QString::fromUtf8(reading) : QString();
+}
+
+bool entryReads(const QString &html, int wStart, int wEnd, const QString &reading)
+{
+    const int bStart = html.indexOf(QLatin1String("<b>"), wStart);
+    if (bStart < 0 || bStart >= wEnd)
+        return false;
+    const int rStart = bStart + 3;
+    const int bEnd = html.indexOf(QLatin1String("</b>"), rStart);
+    if (bEnd < 0 || bEnd > wEnd)
+        return false;
+    QString normalized;
+    normalized.reserve(bEnd - rStart);
+    for (int i = rStart; i < bEnd; ++i) {
+        const ushort u = html.at(i).unicode();
+        if (u == 0x2010 || u == 0x30FB || u == '-') // ‐, ・, -
+            continue;
+        normalized += html.at(i);
+    }
+    return normalized == reading;
+}
+
+bool startsWithWordPrefix(const QString &query)
+{
+    return query.startsWith(QChar(0x304A)) || query.startsWith(QChar(0x3054)); // お, ご
+}
+
+bool entryMatchesPos(const QString &html, const QString &query, unsigned posRequired)
+{
+    if (posRequired == 0)
+        return true;
+    bool hasPosBracket = false;
+    const unsigned flags = jaYtFlagsFromEntryHtml(html.toUtf8(), query.toUtf8(), &hasPosBracket);
+    if (!hasPosBracket)
+        return true;
+    return jaYtConditionsMatch(posRequired, flags);
+}
+
+void appendDedup(const Group &src, Group &out, QSet<QString> &seen)
+{
+    for (const auto &candidate : src) {
+        if (out.size() >= kMaxCandidates)
+            break;
+        if (seen.contains(candidate.query))
+            continue;
+        seen.insert(candidate.query);
+        out.append(candidate);
+    }
+}
+
 } // namespace
 
 bool isJapaneseLookupContext(const QString &text, const QString &language)
@@ -405,59 +251,12 @@ bool isJapaneseLookupContext(const QString &text, const QString &language)
 QStringList deinflectJapanese(const QString &surface)
 {
     QStringList results;
-    // Every rule that applies to a surface form ends in kana.
-    if (surface.size() < 2 || surface.size() > 24
-        || !isKanaScalar(surface.at(surface.size() - 1).unicode()))
+    if (surface.isEmpty())
         return results;
-
-    struct Node
-    {
-        QString term;
-        unsigned rules;
-        int depth;
-    };
-
-    QVector<Node> queue;
-    queue.reserve(32);
-    queue.append({ surface, 0, 0 });
-
-    QSet<QString> visitedStates;
-    visitedStates.insert(surface + QLatin1Char('#') + QString::number(0));
-    QSet<QString> emitted;
-    emitted.insert(surface);
-
-    const auto &rules = compiledRules();
-    constexpr int maxDepth = 5;
-    constexpr int maxQueue = 48;
-    constexpr int maxResults = 16;
-
-    for (int i = 0; i < queue.size() && results.size() < maxResults; ++i) {
-        const Node current = queue[i];
-        if (current.depth >= maxDepth)
-            continue;
-        for (const auto &rule : rules) {
-            if (current.rules != 0 && (current.rules & rule.rulesIn) == 0)
-                continue;
-            if (rule.in.isEmpty() ? (current.rules & rule.rulesIn) == 0
-                                  : !current.term.endsWith(rule.in))
-                continue;
-            const QString next = current.term.left(current.term.size() - rule.in.size()) + rule.out;
-            if (next.size() < 2 || next == current.term)
-                continue;
-            const QString stateKey = next + QLatin1Char('#') + QString::number(rule.rulesOut);
-            if (!visitedStates.contains(stateKey) && queue.size() < maxQueue) {
-                visitedStates.insert(stateKey);
-                queue.append({ next, rule.rulesOut, current.depth + 1 });
-            }
-            // Only emit forms that can stand as dictionary entries (not te/stem states).
-            if ((rule.rulesOut & kAny) != 0 && !emitted.contains(next)) {
-                emitted.insert(next);
-                results.append(next);
-                if (results.size() >= maxResults)
-                    break;
-            }
-        }
-    }
+    const auto g = makeGroup(surface, {}, {}, 0, 0, true, 0);
+    results.reserve(qMax(0, g.size() - 1));
+    for (int i = 1; i < g.size(); ++i)
+        results.append(g[i].query);
     return results;
 }
 
@@ -467,49 +266,167 @@ QVector<CjkLookupCandidate> buildCjkLookupCandidates(const CjkLookupRange &range
     const QString selected = range.text.simplified();
     if (selected.isEmpty())
         return {};
-    QString sample = selected;
-    for (const auto &ch : range.lookupForward)
-        sample += ch.text;
-    const bool japanese = isJapaneseLookupContext(sample, language);
+
+    QVector<LookupChar> backward = range.lookupBackward;
+    if (backward.isEmpty() && !range.lookupPrefix.text.isEmpty()
+        && !range.lookupPrefix.start.isEmpty()) {
+        backward.append(range.lookupPrefix);
+    }
     const auto &forward = range.lookupForward;
 
-    Group ordered;
-    if (allowExpansion && !forward.isEmpty()) {
-        const auto &tapStart = forward.first().start;
-        QVector<Group> groups;
-        for (int len = 2; len <= forward.size(); ++len) {
-            QString text;
-            for (int i = 0; i < len; ++i)
-                text += forward[i].text;
-            groups.append(group(text, tapStart, forward[len - 1].end, japanese));
-        }
-        appendLongestFirst(groups, forwardBudget, ordered);
+    QVector<LookupChar> chars;
+    chars.reserve(backward.size() + forward.size());
+    chars += backward;
+    chars += forward;
+    const int tap = backward.size();
 
-        // A press on the second character of a compound.
-        if (!range.lookupPrefix.text.isEmpty() && !range.lookupPrefix.start.isEmpty()) {
-            groups.clear();
-            QString text = range.lookupPrefix.text;
-            for (int tail = 1; tail <= qMin(3, int(forward.size())); ++tail) {
-                text += forward[tail - 1].text;
-                groups.append(group(text, range.lookupPrefix.start, forward[tail - 1].end,
-                                    japanese));
+    QString sample = selected;
+    for (int i = qMax(0, tap - 2); i < chars.size(); ++i)
+        sample += chars[i].text;
+    const bool japanese = isJapaneseLookupContext(sample, language);
+
+    const auto nextCpAfter = [&](int endIdx) -> char32_t {
+        if (endIdx < chars.size())
+            return firstScalar(chars[endIdx].text);
+        if (!range.lookupAfter.isEmpty())
+            return firstScalar(range.lookupAfter);
+        return 0;
+    };
+
+    const auto spanText = [&](int from, int to) {
+        QString text;
+        for (int i = from; i < to; ++i)
+            text += chars[i].text;
+        return text;
+    };
+
+    Group primary; // Backtrack + forward matches (longest first).
+    Group prefix; // Compound starting 1 char earlier.
+    Group tail; // Single tapped character + selected text.
+
+    if (allowExpansion && !forward.isEmpty()) {
+        const int fwdEnd = qMin(tap + 12, int(chars.size()));
+
+        // 1. If tapped on kana (e.g. verb inflection tail), backtrack to the
+        //    immediately preceding kanji stem (up to 6 kana + up to 3 kanji).
+        if (japanese && tap > 0 && isKanaScalar(firstScalar(chars[tap].text))) {
+            int stem = tap - 1;
+            while (stem > 0 && (tap - stem) <= 6 && isKanaScalar(firstScalar(chars[stem].text)))
+                --stem;
+            if (stem >= 0 && isKanjiScalar(firstScalar(chars[stem].text))) {
+                int kstart = stem;
+                while (kstart > 0 && (stem - kstart) < 2
+                       && isKanjiScalar(firstScalar(chars[kstart - 1].text)))
+                    --kstart;
+                const int kfwdEnd = qMin(kstart + 12, int(chars.size()));
+                QVector<Group> bgroups;
+                for (int e = tap + 1; e <= kfwdEnd; ++e) {
+                    bgroups.append(makeGroup(spanText(kstart, e), chars[kstart].start,
+                                             chars[e - 1].end, kstart, e, japanese,
+                                             nextCpAfter(e)));
+                }
+                for (int i = bgroups.size() - 1; i >= 0; --i)
+                    primary += bgroups[i];
             }
-            appendLongestFirst(groups, prefixBudget, ordered);
+        }
+
+        // 2. Forward matches starting at `tap`, longest first.
+        QVector<Group> fgroups;
+        for (int len = 2; tap + len <= fwdEnd; ++len) {
+            const int e = tap + len;
+            fgroups.append(makeGroup(spanText(tap, e), chars[tap].start, chars[e - 1].end, tap, e,
+                                     japanese, nextCpAfter(e)));
+        }
+        for (int i = fgroups.size() - 1; i >= 0; --i)
+            primary += fgroups[i];
+
+        // 3. Prefix match: tap on 2nd character of a compound.
+        if (tap > 0 && isCjkWordScalar(firstScalar(chars[tap - 1].text))) {
+            QVector<Group> pgroups;
+            const int maxTail = qMin(3, int(forward.size()));
+            for (int t = 1; t <= maxTail; ++t) {
+                const int e = tap + t;
+                pgroups.append(makeGroup(spanText(tap - 1, e), chars[tap - 1].start,
+                                         chars[e - 1].end, tap - 1, e, japanese, nextCpAfter(e)));
+            }
+            appendLongestFirstBudget(pgroups, kPrefixBudget, prefix);
         }
     }
-    // The pressed character and the selection itself always fit.
+
+    // 4. Pressed character and selection itself always fit.
     if (allowExpansion && !forward.isEmpty() && forward.first().text != selected)
-        ordered.append({ forward.first().text, forward.first().start, forward.first().end });
-    ordered += group(selected, range.start, range.end, japanese);
+        tail.append({ forward.first().text, forward.first().start, forward.first().end,
+                      forward.first().text, {}, 0, tap, tap + 1 });
+    const int selLen = selected.toUcs4().size();
+    tail += makeGroup(selected, range.start, range.end, tap, tap + qMax(1, selLen), japanese,
+                      allowExpansion && !forward.isEmpty() ? nextCpAfter(tap + selLen) : 0);
+
+    // Reserve capacity for unique prefix + tail items so long verb chains never
+    // crowd out prefix compounds or the tapped character fallback.
+    Group tailUnique;
+    QSet<QString> tailSeen;
+    for (const auto &c : tail) {
+        if (!tailSeen.contains(c.query)) {
+            tailSeen.insert(c.query);
+            tailUnique.append(c);
+        }
+    }
+    Group prefixUnique;
+    QSet<QString> prefixSeen;
+    for (const auto &c : prefix) {
+        if (!tailSeen.contains(c.query) && !prefixSeen.contains(c.query)) {
+            prefixSeen.insert(c.query);
+            prefixUnique.append(c);
+        }
+    }
+    const int reserved = prefixUnique.size() + tailUnique.size();
+    const int primaryLimit = qMax(0, kMaxCandidates - reserved);
 
     QVector<CjkLookupCandidate> out;
     QSet<QString> seen;
-    for (const auto &candidate : ordered)
-        if (!seen.contains(candidate.query)) {
-            seen.insert(candidate.query);
-            out.append(candidate);
-        }
+    for (const auto &candidate : primary) {
+        if (out.size() >= primaryLimit)
+            break;
+        if (seen.contains(candidate.query))
+            continue;
+        seen.insert(candidate.query);
+        out.append(candidate);
+    }
+    appendDedup(prefix, out, seen);
+    appendDedup(tail, out, seen);
     return out;
+}
+
+QString reorderDictHtmlByReading(const QString &html, const QString &reading)
+{
+    if (html.isEmpty() || reading.isEmpty())
+        return html;
+    const int first = html.indexOf(QLatin1String("<w>"));
+    if (first < 0)
+        return html;
+    int pos = first;
+    while (pos >= 0) {
+        const int w = html.indexOf(QLatin1String("<w>"), pos);
+        if (w < 0)
+            break;
+        const int close = html.indexOf(QLatin1String("</w>"), w);
+        if (close < 0)
+            break;
+        const int end = close + 4;
+        if (entryReads(html, w, end, reading)) {
+            if (w == first)
+                return html;
+            QString reordered;
+            reordered.reserve(html.size());
+            reordered += html.left(first);
+            reordered += html.mid(w, end - w);
+            reordered += html.mid(first, w - first);
+            reordered += html.mid(end);
+            return reordered;
+        }
+        pos = end;
+    }
+    return html;
 }
 
 int definedCandidate(const QString &headword, const QString &html, const QStringList &words,
@@ -548,20 +465,130 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
     }
     const auto candidates = buildCjkLookupCandidates(range, language, allowExpansion);
     QStringList words;
+    words.reserve(candidates.size());
     for (const auto &candidate : candidates)
         words.append(candidate.query);
-    int matched = -1;
     lookup.candidates = int(words.size());
-    lookup.result = dictionary.lookupAny(book, words, &matched);
-    if (matched < 0 || matched >= candidates.size())
+
+    QString sample = lookup.query;
+    for (const auto &ch : range.lookupForward)
+        sample += ch.text;
+    for (const auto &ch : range.lookupBackward)
+        sample += ch.text;
+    const bool japanese = isJapaneseLookupContext(sample, language);
+
+    int hit = -1;
+    QString hitQuery;
+    DictionaryResult hitResult;
+    DictionaryResult firstResult;
+    bool haveFirst = false;
+
+    for (int from = 0; from < words.size();) {
+        int rel = -1;
+        auto res = dictionary.lookupAny(book, from == 0 ? words : words.mid(from), &rel);
+        if (!haveFirst) {
+            firstResult = res;
+            haveFirst = true;
+        }
+        if (rel < 0)
+            break;
+        const int idx = from + rel;
+        if (idx >= candidates.size())
+            break;
+        if (entryMatchesPos(res.html, candidates[idx].query, candidates[idx].posRequired)) {
+            hit = idx;
+            hitQuery = candidates[idx].query;
+            hitResult = std::move(res);
+            break;
+        }
+        from = idx + 1;
+    }
+
+    // Rule 1: preferred lemma for coinciding godan past/te forms (勝った -> 勝つ over 勝る).
+    if (hit >= 0) {
+        const QByteArray hitUtf8 = hitQuery.toUtf8();
+        for (const auto &pair : kPreferredLemma) {
+            if (hitUtf8 != pair[1])
+                continue;
+            const QString preferred = QString::fromUtf8(pair[0]);
+            for (int j = hit + 1; j < candidates.size(); ++j) {
+                if (candidates[j].startIndex != candidates[hit].startIndex
+                    || candidates[j].endIndex != candidates[hit].endIndex
+                    || candidates[j].query != preferred)
+                    continue;
+                auto alt = dictionary.lookup(book, preferred);
+                if (!alt.html.isEmpty() && alt.error.isEmpty()
+                    && entryMatchesPos(alt.html, preferred, candidates[j].posRequired)) {
+                    hit = j;
+                    hitQuery = preferred;
+                    hitResult = std::move(alt);
+                }
+                break;
+            }
+            break;
+        }
+    }
+
+    // Rule 2: JMdict alias table for writings absent from 大辞泉 (唆る -> そそる,
+    // お前 -> 御前). An alias replaces the hit only when ranked earlier and its
+    // span contains the hit's; お/ご prefixes may also replace a hit starting earlier.
+    if (japanese) {
+        const int limit = hit < 0 ? candidates.size() : hit;
+        for (int i = 0; i < limit; ++i) {
+            const auto &cand = candidates[i];
+            if (hit >= 0) {
+                const auto &current = candidates[hit];
+                const bool contains = cand.startIndex <= current.startIndex
+                        && cand.endIndex >= current.endIndex;
+                const bool prefix = startsWithWordPrefix(cand.query)
+                        && cand.endIndex >= current.endIndex;
+                if (!contains && !prefix)
+                    continue;
+            }
+            const QByteArray candUtf8 = cand.query.toUtf8();
+            const AliasRow *row = findAliasBegin(candUtf8.constData());
+            if (!row)
+                continue;
+            bool replaced = false;
+            for (; row < kKanaAlias + kAliasCount && std::strcmp(row->surface, candUtf8.constData()) == 0;
+                 ++row) {
+                const QString target = QString::fromUtf8(row->lemma);
+                auto alt = dictionary.lookup(book, target);
+                if (alt.html.isEmpty() || !alt.error.isEmpty()
+                    || !entryMatchesPos(alt.html, target, cand.posRequired))
+                    continue;
+                const QString reading = aliasReading(candUtf8.constData(), row->lemma);
+                if (!reading.isEmpty())
+                    alt.html = reorderDictHtmlByReading(alt.html, reading);
+                hit = i;
+                hitQuery = target;
+                hitResult = std::move(alt);
+                replaced = true;
+                break;
+            }
+            if (replaced)
+                break;
+        }
+    }
+
+    if (hit < 0) {
+        if (haveFirst) {
+            firstResult.html.clear();
+            lookup.result = std::move(firstResult);
+        }
         return lookup;
-    const auto &match = candidates[matched];
-    lookup.query = match.query;
+    }
+
+    const auto &match = candidates[hit];
+    lookup.result = std::move(hitResult);
+    lookup.query = hitQuery;
     lookup.position = match.start;
+    lookup.reason = match.reason;
     if (allowExpansion && (match.start != range.start || match.end != range.end)) {
         lookup.expandedStart = match.start;
         lookup.expandedEnd = match.end;
     }
     return lookup;
 }
+
 } // namespace kobalt

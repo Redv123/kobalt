@@ -2139,7 +2139,7 @@ int main(int argc, char **argv)
         QStringList longQueries;
         for (const auto &c : longCandidates)
             longQueries.append(c.query);
-        require(longCandidates.size() <= 25,
+        require(longCandidates.size() <= 64,
                 qPrintable(QStringLiteral("Too many lookup candidates: %1")
                                    .arg(longCandidates.size())));
         require(longQueries.contains(QString::fromUtf8("食べ"))
@@ -2148,6 +2148,209 @@ int main(int argc, char **argv)
                         && longQueries.indexOf(QString::fromUtf8("食べ"))
                                 < longQueries.indexOf(QString::fromUtf8("を食")),
                 qPrintable("Long run dropped short candidates: " + longQueries.join(',')));
+
+        // Kana-tail backtracking: tapping ら inside 食べられなかった selects the
+        // whole verb chain and deinflects it to 食べる.
+        {
+            const auto verb = QString::fromUtf8("食べられなかった");
+            const int tapAt = 3; // ら
+            CjkLookupRange backRange;
+            backRange.start = QStringLiteral("s%1").arg(tapAt);
+            backRange.end = QStringLiteral("e%1").arg(tapAt);
+            backRange.text = verb.mid(tapAt, 1);
+            for (int i = 0; i < tapAt; ++i)
+                backRange.lookupBackward.append({ verb.mid(i, 1), QStringLiteral("s%1").arg(i),
+                                                  QStringLiteral("e%1").arg(i) });
+            for (int i = tapAt; i < verb.size(); ++i)
+                backRange.lookupForward.append({ verb.mid(i, 1), QStringLiteral("s%1").arg(i),
+                                                 QStringLiteral("e%1").arg(i) });
+            const auto backCandidates =
+                    buildCjkLookupCandidates(backRange, QStringLiteral("ja"), true);
+            QStringList backQueries;
+            for (const auto &c : backCandidates)
+                backQueries.append(c.query);
+            require(backQueries.contains(verb) && backQueries.contains(QString::fromUtf8("食べる")),
+                    qPrintable("Backtracking failed to find 食べる from ら: "
+                               + backQueries.join(',')));
+        }
+
+        // Yomitan rules and single-result heuristics.
+        require(hasBase("だった", "だ"), "Failed to deinflect だった -> だ");
+        require(hasBase("黒き", "黒い"), "Failed to deinflect 黒き -> 黒い");
+        require(hasBase("楽しそう", "楽しい"), "Failed to deinflect 楽しそう -> 楽しい");
+        require(!hasBase("ごめんなさい", "む"), "Must reject single-character lemma む");
+        {
+            CjkLookupRange impRange;
+            impRange.start = QStringLiteral("s0");
+            impRange.end = QStringLiteral("e0");
+            impRange.text = QString::fromUtf8("逃");
+            const auto phrase = QString::fromUtf8("逃げろ");
+            for (int i = 0; i < phrase.size(); ++i)
+                impRange.lookupForward.append({ phrase.mid(i, 1), QStringLiteral("s%1").arg(i),
+                                                QStringLiteral("e%1").arg(i) });
+            const auto hasSurfaceLemma = [](const QVector<CjkLookupCandidate> &list,
+                                            const QString &surface, const QString &lemma) {
+                for (const auto &c : list)
+                    if (c.surface == surface && c.query == lemma)
+                        return true;
+                return false;
+            };
+            impRange.lookupAfter = QString::fromUtf8("か");
+            const auto impBlocked =
+                    buildCjkLookupCandidates(impRange, QStringLiteral("ja"), true);
+            require(!hasSurfaceLemma(impBlocked, phrase, QString::fromUtf8("逃げる")),
+                    "Imperative 逃げろ followed by か must not produce 逃げる");
+            impRange.lookupAfter = QString::fromUtf8("よ");
+            const auto impAllowed =
+                    buildCjkLookupCandidates(impRange, QStringLiteral("ja"), true);
+            require(hasSurfaceLemma(impAllowed, phrase, QString::fromUtf8("逃げる")),
+                    "Imperative 逃げろ followed by よ should produce 逃げる");
+        }
+
+        // POS filtering, preferred-lemma tie-breaking, JMdict aliases, and
+        // reading-first entry reordering.
+        {
+            struct DaijisenStub final : DictionaryService
+            {
+                QHash<QString, QString> entries;
+                QVector<DictionaryChoice> choices() const override { return {}; }
+                bool select(const QString &, const QString &, QString *) override { return true; }
+                DictionaryResult lookup(const QString &, const QString &word) override
+                {
+                    DictionaryResult r;
+                    r.word = word;
+                    r.received = true;
+                    const auto it = entries.constFind(word);
+                    if (it != entries.constEnd())
+                        r.html = *it;
+                    return r;
+                }
+            } daijisen;
+            daijisen.entries.insert(
+                    QString::fromUtf8("じゃる"),
+                    QString::fromUtf8("<w><b>じゃる</b>［動ラ五（四）］godan</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("天つ"),
+                    QString::fromUtf8("<w><b>あまつ</b>［名］noun</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("勝る"),
+                    QString::fromUtf8("<w><b>まさる</b>［動ラ五（四）］masaru</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("勝つ"),
+                    QString::fromUtf8("<w><b>かつ</b>［動タ五（四）］katsu</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("そそる"),
+                    QString::fromUtf8("<w><b>そそる</b>［動ラ五（四）］sosoru</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("御前"),
+                    QString::fromUtf8("<w><b>ご‐ぜん</b>［名］gozen</w>"
+                                      "<w><b>お‐まえ</b>［代名］omae</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("かお"),
+                    QString::fromUtf8("<w><b>かお</b>［名］face</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("御茶"),
+                    QString::fromUtf8("<w><b>お‐ちゃ</b>［名］tea</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("お"),
+                    QString::fromUtf8("<w><b>お</b>［接頭］o</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("食べる"),
+                    QString::fromUtf8("<p>found</p>"));
+
+            // じゃない must reject godan じゃる (v1 expected, v5 in entry).
+            CjkLookupRange posRange;
+            posRange.start = QStringLiteral("s0");
+            posRange.end = QStringLiteral("e0");
+            posRange.text = QString::fromUtf8("じゃない");
+            const auto posRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), posRange,
+                                        QStringLiteral("ja"), false);
+            require(posRes.query != QString::fromUtf8("じゃる"),
+                    "POS filter failed to reject godan じゃる for じゃない");
+
+            // 天って must reject noun 天つ (v5 expected, ［名］ in entry).
+            CjkLookupRange nounRange;
+            nounRange.start = QStringLiteral("s0");
+            nounRange.end = QStringLiteral("e0");
+            nounRange.text = QString::fromUtf8("天って");
+            const auto nounRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), nounRange,
+                                        QStringLiteral("ja"), false);
+            require(nounRes.query != QString::fromUtf8("天つ"),
+                    "POS filter failed to reject noun 天つ for 天って");
+
+            // Plain HTML without ［...］ brackets passes through.
+            CjkLookupRange plainRange;
+            plainRange.start = QStringLiteral("s0");
+            plainRange.end = QStringLiteral("e0");
+            plainRange.text = QString::fromUtf8("食べた");
+            const auto plainRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), plainRange,
+                                        QStringLiteral("ja"), false);
+            require(plainRes.query == QString::fromUtf8("食べる")
+                            && !plainRes.result.html.isEmpty(),
+                    "Plain definition without POS brackets was wrongly rejected");
+
+            // Preferred lemma: 勝った prefers 勝つ over 勝る when both exist.
+            CjkLookupRange winRange;
+            winRange.start = QStringLiteral("s0");
+            winRange.end = QStringLiteral("e0");
+            winRange.text = QString::fromUtf8("勝った");
+            const auto winRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), winRange,
+                                        QStringLiteral("ja"), false);
+            require(winRes.query == QString::fromUtf8("勝つ"),
+                    qPrintable("Expected preferred lemma 勝つ for 勝った, got " + winRes.query));
+
+            // JMdict alias after deinflection: 唆られた -> 唆る -> そそる.
+            CjkLookupRange sosoruRange;
+            sosoruRange.start = QStringLiteral("s0");
+            sosoruRange.end = QStringLiteral("e0");
+            sosoruRange.text = QString::fromUtf8("唆られた");
+            const auto sosoruRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), sosoruRange,
+                                        QStringLiteral("ja"), false);
+            require(sosoruRes.query == QString::fromUtf8("そそる")
+                            && sosoruRes.result.html.contains("sosoru"),
+                    qPrintable("Expected JMdict alias そそる for 唆られた, got "
+                               + sosoruRes.query));
+
+            // JMdict alias with reading-first reordering: お前 -> 御前 (おまえ before ごぜん).
+            CjkLookupRange omaeRange;
+            omaeRange.start = QStringLiteral("s0");
+            omaeRange.end = QStringLiteral("e0");
+            omaeRange.text = QString::fromUtf8("お前");
+            const auto omaeRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), omaeRange,
+                                        QStringLiteral("ja"), false);
+            require(omaeRes.query == QString::fromUtf8("御前")
+                            && omaeRes.result.html.indexOf("omae")
+                                    < omaeRes.result.html.indexOf("gozen"),
+                    "Expected お前 -> 御前 with おまえ entry moved before ごぜん");
+
+            // Word-initial prefix お/ご overrides earlier-starting hit かお in 何かお茶.
+            CjkLookupRange ochaRange;
+            ochaRange.start = QStringLiteral("s2");
+            ochaRange.end = QStringLiteral("e2");
+            ochaRange.text = QString::fromUtf8("お");
+            ochaRange.lookupBackward = {
+                { QString::fromUtf8("何"), QStringLiteral("s0"), QStringLiteral("e0") },
+                { QString::fromUtf8("か"), QStringLiteral("s1"), QStringLiteral("e1") },
+            };
+            ochaRange.lookupPrefix = ochaRange.lookupBackward.last();
+            ochaRange.lookupForward = {
+                { QString::fromUtf8("お"), QStringLiteral("s2"), QStringLiteral("e2") },
+                { QString::fromUtf8("茶"), QStringLiteral("s3"), QStringLiteral("e3") },
+            };
+            const auto ochaRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), ochaRange,
+                                        QStringLiteral("ja"), true);
+            require(ochaRes.query == QString::fromUtf8("御茶")
+                            && ochaRes.expandedStart == QStringLiteral("s2")
+                            && ochaRes.expandedEnd == QStringLiteral("e3"),
+                    qPrintable("Expected お茶 -> 御茶 to override かお, got " + ochaRes.query));
+        }
 
         // Nickel answers 部屋の外 with its nearest entry, 部屋: the entry, not
         // the echoed query, decides the match.
