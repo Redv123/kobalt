@@ -19,7 +19,8 @@ struct Directory;
 class ZipResourceIndex
 {
 public:
-    explicit ZipResourceIndex(int maxEntries = 4096, qint64 trailing = 0);
+    ZipResourceIndex() : ZipResourceIndex(4096, 0) { }
+    explicit ZipResourceIndex(int maxEntries, qint64 trailing = 0);
     ~ZipResourceIndex();
 
     bool empty() const { return !data_; }
