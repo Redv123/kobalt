@@ -1,5 +1,6 @@
 #pragma once
 #include "app/reader/controllers/overlay_manager.h"
+#include "dictionaries/cjk_lookup.h"
 #include "dictionary_settings.h"
 #include "platform/api/dictionary_service.h"
 #include "platform/api/sync_network.h"
@@ -78,7 +79,7 @@ public:
 
     bool lookupPending() const { return pending; }
 
-    bool lookupActive() const { return pending || (paintPending && dictionaryPanel.shown()); }
+    bool lookupActive() const;
 
     // Browser return can finish measuring a selection after a new visit has started.
     std::function<void()> forCurrentVisit(std::function<void()> ready);
@@ -111,6 +112,8 @@ private:
         DictionaryResult result;
         int page = 0;
         QPair<int, int> definitionWord = {};
+        QVector<LookupForm> forms = {};
+        int activeForm = 0;
     };
 
     DictionaryResult lookup(const QString &query);

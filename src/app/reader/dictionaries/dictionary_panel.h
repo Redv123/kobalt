@@ -21,10 +21,16 @@ namespace kobalt {
 class DictionaryPanel : public ReadingCard
 {
 public:
+    struct FormChoice
+    {
+        QString word, surface, reason;
+    };
+
     explicit DictionaryPanel(QWidget *parent, KeyboardFactory makeKeyboard = {});
     std::function<void()> dismissed;
     std::function<void()> backRequested;
     std::function<void(QString)> chosen;
+    std::function<void(int)> formChosen;
     std::function<void(QString)> requested, searchRequested, nestedRequested;
     std::function<bool()> webSearchAvailable;
     std::function<void(const QUrl &)> webSearchRequested;
@@ -34,6 +40,8 @@ public:
     QWidget *saveActionButton() const;
     std::function<void(bool)> saveToggled;
     void setChoices(QVector<DictionaryChoice> values);
+    void setFormInfo(const QString &inflectionNote, QVector<FormChoice> forms = {},
+                     int activeForm = 0);
 
     const QString &shownDictionary() const { return currentId; }
 
@@ -74,7 +82,7 @@ private:
     std::unique_ptr<KeyboardController> keyboard;
     // On a narrow sheet, `actions` opens a menu with edit and search.
     ui::CellButton *dictionary, *back, *close, *edit, *submit, *search, *actions;
-    ui::CellButton *save;
+    ui::CellButton *save, *formsButton;
     QAbstractButton *editWord;
     QPointer<ui::ModalOverlay> actionMenu;
     void openActions();
@@ -84,21 +92,29 @@ private:
     bool vertical = false;
     bool editing = false;
     bool canGoBack = false, hasDefinition = false;
-    QLabel *headword, *editHint;
+    QLabel *headword, *editHint, *inflectionLabel;
     QString word, bookFamily, language, definitionFamily;
+    QString inflectionNote;
+    QVector<FormChoice> formChoices;
+    int activeFormIndex = 0;
     QString definitionHtml, sourceText, renderedHtml;
     QString webSearchProvider;
     int definitionPercent = 100;
     int definitionWeight = 0;
-    QFont headwordFont;
+    QFont headwordFont, inflectionFont;
     QFont bookFont(int pixels) const;
+    enum class DropdownMode { None, Dictionaries, Forms };
+    DropdownMode dropdownMode = DropdownMode::None;
     ui::Panel *dropdown;
     QVector<DictionaryChoice> options;
     QVector<QPushButton *> optionButtons;
     QString currentId;
     int optionsPage = 0; // -1 opens the page with the selected dictionary.
     bool lower = true;
+    bool hasFormStrip() const;
+    int formStripHeight() const;
     void redrawChoices();
+    void redrawFormChoices();
     int rowTop() const;
     int contentBottom() const;
     void relayoutCard() override;

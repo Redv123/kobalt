@@ -179,6 +179,18 @@ void DictionaryWordController::attachDictionary(std::function<bool()> available,
         dictionaryVisit = dictionaryHistory.takeLast();
         present(false);
     };
+    dictionaryPanel->formChosen = [this, canRequest, present](int index) {
+        if (!canRequest() || index < 0 || index >= dictionaryVisit.forms.size()
+            || index == dictionaryVisit.activeForm)
+            return;
+        dictionaryVisit.activeForm = index;
+        const auto &chosen = dictionaryVisit.forms.at(index);
+        dictionaryVisit.query = chosen.word;
+        dictionaryVisit.result = chosen.result;
+        dictionaryVisit.page = 0;
+        dictionaryVisit.definitionWord = {};
+        present(true);
+    };
     dictionaryPanel->chosen = [this, canRequest, present, writeError,
                                lookupAgain](const QString &id) {
         if (!canRequest())
@@ -261,7 +273,7 @@ void DictionaryWordController::lookupSelection(const TextRange &selection, Selec
                 timing.field("chars", result.html.size());
                 timing.field("candidates", lookup.candidates);
                 guard->dictionaryHistory.clear();
-                guard->dictionaryVisit = { lookup.query, result };
+                guard->dictionaryVisit = { lookup.query, result, 0, {}, lookup.alternatives, 0 };
                 guard->lookupContext = range.context;
                 guard->lookupPosition = lookup.position;
                 auto show = [guard, epoch, actions, timing]() mutable {
@@ -292,11 +304,37 @@ std::function<void()> DictionaryWordController::forCurrentVisit(std::function<vo
     };
 }
 
+bool DictionaryWordController::lookupActive() const
+{
+    return pending || (paintPending && dictionaryPanel.shown());
+}
+
 void DictionaryWordController::showVisit(const QRect &bounds, const QRect &area, bool vertical,
                                          bool record)
 {
     if (feedback)
         feedback->hide();
+    QString inflectionNote;
+    QVector<DictionaryPanel::FormChoice> panelForms;
+    if (!dictionaryVisit.forms.isEmpty()) {
+        const int active = qBound(0, dictionaryVisit.activeForm,
+                                  int(dictionaryVisit.forms.size()) - 1);
+        const auto &current = dictionaryVisit.forms.at(active);
+        if (!current.surface.isEmpty() && current.surface != current.word) {
+            inflectionNote = current.reason.isEmpty()
+                    ? QStringLiteral("%1 → %2").arg(current.surface, current.word)
+                    : QStringLiteral("%1 → %2（%3）")
+                              .arg(current.surface, current.word, current.reason);
+        } else if (dictionaryVisit.forms.size() > 1) {
+            inflectionNote = current.reason.isEmpty()
+                    ? current.word
+                    : QStringLiteral("%1（%2）").arg(current.word, current.reason);
+        }
+        panelForms.reserve(dictionaryVisit.forms.size());
+        for (const auto &f : dictionaryVisit.forms)
+            panelForms.append({ f.word, f.surface, f.reason });
+    }
+    dictionaryPanel->setFormInfo(inflectionNote, std::move(panelForms), dictionaryVisit.activeForm);
     dictionaryPanel->open(dictionaryVisit.query, dictionaryVisit.result, bounds,
                           !dictionaryHistory.isEmpty(), dictionaryVisit.page,
                           dictionaryVisit.definitionWord, area, vertical);

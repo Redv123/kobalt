@@ -344,5 +344,103 @@ void checkDictionaryPanel(QApplication &app, QWidget &reader)
                                 "<img src='a'"),
                 "Dictionary images sized in em did not get pixel sizes");
     }
+    {
+        // Japanese inflection hint strip and candidate form switcher.
+        kobalt::DictionaryPanel panel(&reader);
+        panel.setChoices({ { "ja-ja", QString::fromUtf8("デジタル大辞泉"), "ja", true },
+                           { "ja-en", QString::fromUtf8("JMdict"), "ja", false } });
+        panel.setSaved(false, true);
+        const auto capturePath = qEnvironmentVariable("KOBALT_DICTIONARY_CONTROLS_CAPTURE");
+
+        kobalt::DictionaryResult multi;
+        multi.received = multi.restored = true;
+        multi.dictionary = QString::fromUtf8("デジタル大辞泉");
+        multi.dictionaryId = "ja-ja";
+        multi.html = QString::fromUtf8(
+                "<w><p><b>はな・つ【放つ】</b>［動タ五（四）］</p>"
+                "<p>１ 捕らえていたものや閉じ込めていたものを自由にする。「鳥を空へ―・つ」</p>"
+                "<p>２ 光・熱・におい・声などを外へ出す。「強い光を―・つ」</p></w>");
+
+        const QVector<kobalt::DictionaryPanel::FormChoice> forms{
+            { QString::fromUtf8("放つ"), QString::fromUtf8("放った"), QString::fromUtf8("～た") },
+            { QString::fromUtf8("放る"), QString::fromUtf8("放った"), QString::fromUtf8("～た") },
+        };
+        int chosenForm = -1;
+        panel.formChosen = [&](int idx) { chosenForm = idx; };
+
+        // State 1: single deinflected form (inflection strip without Forms button).
+        kobalt::DictionaryResult single = multi;
+        single.html = QString::fromUtf8(
+                "<w><p><b>た・べる【食べる】</b>［動バ下一］</p>"
+                "<p>食物を口に入れてかみ、飲み込む。「朝ご飯を―・べる」</p></w>");
+        reader.resize(1072, 1448);
+        panel.setCardMode(true, true);
+        panel.setFormInfo(QString::fromUtf8("食べられなかった → 食べる（～られる、～ない、～た）"));
+        panel.open(QString::fromUtf8("食べる"), single, QRect(100, 100, 40, 40), false, 0, {},
+                   reader.rect());
+        app.processEvents();
+        auto *inflection = panel.findChild<QLabel *>("dictionaryInflection");
+        auto *formsBtn = panel.findChild<QPushButton *>("dictionaryForms");
+        require(inflection && inflection->isVisible()
+                        && inflection->text().contains(QString::fromUtf8("食べられなかった")),
+                "Inflection strip did not display the deinflection chain");
+        require(formsBtn && !formsBtn->isVisible(),
+                "Forms button must stay hidden when only one dictionary form matched");
+        if (!capturePath.isEmpty())
+            panel.grab().save(capturePath + "/ja-single-inflection-card.png");
+
+        // State 2 & 3: multiple forms — closed strip and opened candidate dropdown (card + narrow).
+        for (const bool expanded : { true, false }) {
+            reader.resize(expanded ? 1072 : 720, 1448);
+            panel.setCardMode(expanded, expanded);
+            const auto tag = expanded ? QStringLiteral("card") : QStringLiteral("narrow");
+            panel.setFormInfo(QString::fromUtf8("放った → 放つ（～た）"), forms, 0);
+            panel.open(QString::fromUtf8("放つ"), multi, QRect(100, 100, 40, 40), false, 0, {},
+                       reader.rect());
+            app.processEvents();
+            require(inflection->isVisible() && formsBtn->isVisible(),
+                    "Multi-form lookup must show both inflection note and Forms button");
+            require(inflection->geometry().right() < formsBtn->x(),
+                    "Inflection note overlaps the Forms button");
+            if (!capturePath.isEmpty())
+                panel.grab().save(capturePath + "/ja-forms-closed-" + tag + ".png");
+
+            formsBtn->click();
+            app.processEvents();
+            auto *form0 = panel.findChild<QPushButton *>("dictionaryForm0");
+            auto *form1 = panel.findChild<QPushButton *>("dictionaryForm1");
+            require(form0 && form0->isVisible() && form0->isChecked() && form1 && form1->isVisible()
+                            && !form1->isChecked(),
+                    "Candidate form dropdown did not render all forms with active checkmark");
+            if (!capturePath.isEmpty())
+                panel.grab().save(capturePath + "/ja-forms-open-" + tag + ".png");
+
+            if (expanded) {
+                chosenForm = -1;
+                form1->click();
+                app.processEvents();
+                require(chosenForm == 1, "Clicking a form row did not invoke formChosen");
+            } else {
+                formsBtn->click();
+                app.processEvents();
+            }
+        }
+
+        // State 4: JMdict alias without inflection chain (お前 → 御前).
+        kobalt::DictionaryResult alias = multi;
+        alias.html = QString::fromUtf8(
+                "<w><p><b>お‐まえ【御前】</b>［代名］</p>"
+                "<p>二人称の人代名詞。対等または目下の者に対して用いる。</p></w>"
+                "<w><p><b>ご‐ぜん【御前】</b>［名］</p>"
+                "<p>貴人の前。また、貴人に対する敬称。</p></w>");
+        reader.resize(1072, 1448);
+        panel.setCardMode(true, true);
+        panel.setFormInfo(QString::fromUtf8("お前 → 御前"));
+        panel.open(QString::fromUtf8("御前"), alias, QRect(100, 100, 40, 40), false, 0, {},
+                   reader.rect());
+        app.processEvents();
+        if (!capturePath.isEmpty())
+            panel.grab().save(capturePath + "/ja-alias-card.png");
+    }
     reader.hide();
 }

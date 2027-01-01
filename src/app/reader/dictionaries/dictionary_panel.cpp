@@ -190,20 +190,50 @@ DictionaryPanel::DictionaryPanel(QWidget *parent, KeyboardFactory makeKeyboard)
     connect(query, &ui::TextField::compositionChanged, this, updateSubmit);
     connect(dictionary, &QPushButton::clicked, this, [this] {
         text->cancelWordHold();
-        if (dropdown->isVisible()) {
+        if (dropdown->isVisible() && dropdownMode == DropdownMode::Dictionaries) {
             closeChoices();
         } else {
             // Lay out the full card before building the rows for the selected dictionary.
+            dropdownMode = DropdownMode::Dictionaries;
             optionsPage = -1;
             dropdown->show();
             if (showingCard())
                 relayoutKeepingPlace();
             redrawChoices();
             dropdown->raise();
+            formsButton->setChecked(false);
             refresh();
         }
     });
     dictionary->setAccessibleName(strings::get("dictionary_panel.choose_dictionary"));
+    inflectionLabel = new ui::PrivateTextLabel(this);
+    inflectionLabel->setObjectName("dictionaryInflection");
+    inflectionLabel->setTextFormat(Qt::PlainText);
+    inflectionLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    inflectionLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    inflectionLabel->hide();
+    formsButton = new ui::CellButton(ui::ControlIcon::Down, this, chrome::selectorIcon);
+    formsButton->setObjectName("dictionaryForms");
+    formsButton->setRule(Qt::LeftEdge);
+    formsButton->setCheckable(true);
+    formsButton->setAccessibleName(strings::get("dictionary_panel.choose_form"));
+    formsButton->hide();
+    connect(formsButton, &QPushButton::clicked, this, [this] {
+        text->cancelWordHold();
+        if (dropdown->isVisible() && dropdownMode == DropdownMode::Forms) {
+            closeChoices();
+        } else if (formChoices.size() > 1) {
+            dropdownMode = DropdownMode::Forms;
+            optionsPage = 0;
+            dropdown->show();
+            if (showingCard())
+                relayoutKeepingPlace();
+            redrawChoices();
+            dropdown->raise();
+            formsButton->setChecked(true);
+            refresh();
+        }
+    });
     back = new ui::CellButton(ui::ControlIcon::Back, this, chrome::backIcon);
     back->setObjectName("dictionaryBack");
     back->setRule(Qt::RightEdge);
@@ -298,11 +328,25 @@ void DictionaryPanel::reposition(const QRect &selection, const QRect &readingAre
 
 void DictionaryPanel::closeChoices()
 {
+    dropdownMode = DropdownMode::None;
+    formsButton->setChecked(false);
     dropdown->hide();
     if (showingCard())
         relayoutKeepingPlace();
     else
         refresh();
+}
+
+bool DictionaryPanel::hasFormStrip() const
+{
+    return !editing && (!inflectionNote.isEmpty() || formChoices.size() > 1);
+}
+
+int DictionaryPanel::formStripHeight() const
+{
+    if (!hasFormStrip())
+        return 0;
+    return qMax(int(chrome::statusHeight), int(metrics::control::stepSize));
 }
 
 int DictionaryPanel::fittedCardHeight(QSize limit)
@@ -311,7 +355,9 @@ int DictionaryPanel::fittedCardHeight(QSize limit)
     if (!dropdown->isHidden())
         return limit.height();
     const int edge = metrics::control::border;
-    const int top = edge + chrome::actionHeight + metrics::control::border;
+    const int strip = formStripHeight();
+    const int stripBlock = strip ? strip + int(metrics::control::border) : 0;
+    const int top = edge + chrome::actionHeight + metrics::control::border + stripBlock;
     updateDefinition(limit.width());
     const int available = limit.height() - top - edge;
     text->fitWithPager({ edge, top, limit.width() - 2 * edge, available }, chrome::actionHeight,
@@ -323,7 +369,9 @@ int DictionaryPanel::fittedCardHeight(QSize limit)
 void DictionaryPanel::relayoutCard()
 {
     text->setMargins(QMargins(chrome::inset, chrome::blockTop, chrome::inset, chrome::blockTop));
-    const int minimumHeight = 2 * chrome::actionHeight + 2 * chrome::blockTop
+    const int strip = formStripHeight();
+    const int stripBlock = strip ? strip + int(metrics::control::border) : 0;
+    const int minimumHeight = 2 * chrome::actionHeight + stripBlock + 2 * chrome::blockTop
             + 2 * ui::interfaceLineHeight(text->textFont());
     const int minimumWidth = ui::px(530) + (canGoBack ? int(chrome::compactCellWidth) : 0);
     if (!editing && placeCard(readingArea, selection, vertical, { minimumWidth, minimumHeight })) {
@@ -415,6 +463,8 @@ void DictionaryPanel::open(const QString &word, const DictionaryResult &result,
     dictionary->setAccessibleDescription(dictionaryName);
     dictionary->setToolTip(dictionaryName);
     currentId = result.dictionaryId;
+    dropdownMode = DropdownMode::None;
+    formsButton->setChecked(false);
     dropdown->hide();
     const auto note = QString("font-size:%1px;color:%2;")
                               .arg(int(chrome::descriptionText))
@@ -593,6 +643,41 @@ void DictionaryPanel::setChoices(QVector<DictionaryChoice> values)
     dictionary->setEnabled(!editing && options.size() > 1);
 }
 
+void DictionaryPanel::setFormInfo(const QString &note, QVector<FormChoice> forms, int activeForm)
+{
+    inflectionNote = note.simplified();
+    formChoices = std::move(forms);
+    activeFormIndex = formChoices.isEmpty() ? 0 : qBound(0, activeForm, int(formChoices.size()) - 1);
+    if (dropdownMode == DropdownMode::Forms && formChoices.size() <= 1) {
+        dropdownMode = DropdownMode::None;
+        dropdown->hide();
+    }
+    formsButton->setChecked(dropdown->isVisible() && dropdownMode == DropdownMode::Forms);
+    const QFont book = bookFont(chrome::descriptionText);
+    const bool covered = !bookFamily.isEmpty() && !inflectionNote.isEmpty()
+            && ui::privateFontCovers(book, inflectionNote);
+    inflectionFont = covered ? book : ui::interfaceFont(chrome::descriptionText);
+    inflectionLabel->setFont(inflectionFont);
+    const auto typography = ui::looks::font(chrome::descriptionText)
+                                    .typeface(ui::Face::Named, inflectionFont.family())
+                                    .strong(false)
+                                    .slanted(false);
+    ui::setTreeLook(inflectionLabel, ui::Look(typography).transparent().captionInk());
+    if (formChoices.size() > 1)
+        formsButton->setText(QStringLiteral("%1 (%2)")
+                                     .arg(strings::get("dictionary_panel.other_forms"))
+                                     .arg(formChoices.size()));
+    else
+        formsButton->setText({});
+    if (isVisible()) {
+        if (showingCard())
+            relayoutKeepingPlace();
+        else
+            arrange();
+        update();
+    }
+}
+
 void DictionaryPanel::resizeEvent(QResizeEvent *)
 {
     arrange();
@@ -629,6 +714,8 @@ void DictionaryPanel::editQuery()
         keyboard->setSubmitText(QString::fromUtf8("✓"));
         keyboard->submitted = [this] { submitQuery(); };
     }
+    dropdownMode = DropdownMode::None;
+    formsButton->setChecked(false);
     dropdown->hide();
     editing = true;
     query->setFont(headwordFont);
@@ -754,6 +841,27 @@ void DictionaryPanel::arrange()
     editWord->setAccessibleDescription(word);
     editWord->setVisible(inlineEdit);
     int textTop = top + chrome::actionHeight + metrics::control::border;
+    const int stripH = formStripHeight();
+    if (stripH > 0) {
+        const bool showForms = formChoices.size() > 1;
+        const int formsWidth =
+                showForms ? qMin(qMax(1, (right - left) / 2), formsButton->sizeHint().width()) : 0;
+        formsButton->setGeometry(right - formsWidth, textTop, formsWidth, stripH);
+        formsButton->setVisible(showForms);
+        formsButton->setChecked(dropdown->isVisible() && dropdownMode == DropdownMode::Forms);
+        const int labelLeft = left + chrome::inset;
+        const int labelRight = right - formsWidth - chrome::inset;
+        const int labelWidth = qMax(1, labelRight - labelLeft);
+        inflectionLabel->setGeometry(labelLeft, textTop, labelWidth, stripH);
+        inflectionLabel->setText(
+                ui::elideInterfaceText(inflectionNote, inflectionFont, labelWidth));
+        inflectionLabel->setVisible(!inflectionNote.isEmpty());
+        textTop += stripH + metrics::control::border;
+    } else {
+        inflectionLabel->hide();
+        formsButton->hide();
+        formsButton->setChecked(false);
+    }
     if (editing) {
         const int hintWidth = qMax(1, width() - 2 * chrome::inset);
         const int hintHeight = editHint->heightForWidth(hintWidth);
@@ -783,10 +891,20 @@ void DictionaryPanel::paintEvent(QPaintEvent *event)
     QPainter painter(this);
     painter.fillRect(cardBorder(), rowTop() + chrome::actionHeight, width() - 2 * cardBorder(),
                      metrics::control::border, palette().color(QPalette::Mid));
+    const int stripH = formStripHeight();
+    if (stripH > 0)
+        painter.fillRect(cardBorder(),
+                         rowTop() + chrome::actionHeight + metrics::control::border + stripH,
+                         width() - 2 * cardBorder(), metrics::control::border,
+                         ui::dividerColor(this));
 }
 
 void DictionaryPanel::redrawChoices()
 {
+    if (dropdownMode == DropdownMode::Forms) {
+        redrawFormChoices();
+        return;
+    }
     for (auto *button : optionButtons) {
         button->hide();
         button->setObjectName({});
@@ -899,6 +1017,61 @@ void DictionaryPanel::redrawChoices()
             edge, rowTop() + chrome::actionHeight + metrics::control::border, listWidth,
             y + (pages.size() > 1 ? chrome::actionHeight : 0) + metrics::control::border);
     // The selector covers the definition without changing its pagination.
+    dropdown->raise();
+}
+
+void DictionaryPanel::redrawFormChoices()
+{
+    for (auto *button : optionButtons) {
+        button->hide();
+        button->setObjectName({});
+        button->deleteLater();
+    }
+    optionButtons.clear();
+    for (auto *child : dropdown->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (auto *header = dynamic_cast<ui::ListHeader *>(child)) {
+            header->hide();
+            header->deleteLater();
+        }
+    const int edge = cardBorder();
+    const int listWidth = width() - 2 * edge;
+    const int rowHeight = metrics::lookup::choiceHeight;
+    const int stripH = formStripHeight();
+    const int stripBlock = stripH ? stripH + int(metrics::control::border) : 0;
+    int y = 0;
+    auto *header = new ui::ListHeader(dropdown);
+    header->setCaptions(strings::get("dictionary_panel.matching_forms"));
+    header->setGeometry(0, y, listWidth, metrics::list::headerHeight);
+    header->show();
+    y += metrics::list::headerHeight;
+
+    const QFont bookTitle = bookFont(chrome::labelText);
+    for (int i = 0; i < formChoices.size(); ++i) {
+        const auto &form = formChoices[i];
+        auto *button = new DictionaryChoiceRow(dropdown, false);
+        button->setObjectName(QString("dictionaryForm%1").arg(i));
+        const bool covered = !bookFamily.isEmpty() && ui::privateFontCovers(bookTitle, form.word);
+        button->setTitleFont(covered ? bookTitle : ui::interfaceFont(chrome::labelText));
+        button->setTitle(form.word);
+        if (!form.reason.isEmpty())
+            button->setAccessory(ui::ListRow::Caption{ form.reason });
+        button->setCheckable(true);
+        button->setChecked(i == activeFormIndex);
+        button->setToolTip(form.word);
+        button->setGeometry(0, y, listWidth, rowHeight);
+        button->show();
+        optionButtons.append(button);
+        y += rowHeight;
+        connect(button, &QPushButton::clicked, this, [this, i] {
+            closeChoices();
+            if (formChosen)
+                formChosen(i);
+        });
+    }
+    choicesPaging->setPage(0, 1, {}, true);
+    choicesPaging->setGeometry(0, y, listWidth, chrome::actionHeight);
+    dropdown->setGeometry(edge, rowTop() + chrome::actionHeight + metrics::control::border + stripBlock,
+                          listWidth, y + metrics::control::border);
     dropdown->raise();
 }
 
