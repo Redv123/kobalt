@@ -125,6 +125,16 @@ int main(int argc, char **argv)
     require(dictHtmlHeadwords(QString::fromUtf8("部屋持（ち）"))
                     == QStringList({ QString::fromUtf8("部屋持ち"), QString::fromUtf8("部屋持") }),
             "Optional okurigana were not expanded");
+    require(dictHtmlHeadwords(QString::fromUtf8("受（け）付（け）"))
+                    == QStringList({ QString::fromUtf8("受け付け"), QString::fromUtf8("受付け"),
+                                     QString::fromUtf8("受け付"), QString::fromUtf8("受付") }),
+            "Multiple optional okurigana pairs were not expanded in all 2^k combinations");
+    require(dictHtmlHeadwords(QString::fromUtf8("読〔讀〕"))
+                    == QStringList({ QString::fromUtf8("読"), QString::fromUtf8("讀") }),
+            "Bracketed alternate kanji were not extracted");
+    require(dictHtmlHeadwords(QString::fromUtf8("現す〔現わす〕"))
+                    == QStringList({ QString::fromUtf8("現す"), QString::fromUtf8("現わす") }),
+            "Bracketed alternate reading/writing was not extracted");
 
     // As in the device's Japanese dictionary: kanji groups use one character,
     // kana groups two, and the archive holds more members than a publication may.
@@ -145,6 +155,30 @@ int main(int argc, char **argv)
                      gzip("<html>" + entry("さ迷う／彷徨う", "SAMAYOU") + "</html>") });
     members.append({ QString::fromUtf8("彷.html").toUtf8(),
                      gzip("<html>" + entry("彷徨", "HOUKOU") + "</html>") });
+    // Odoriji (々) fallback: 淡々 <-> 淡淡.
+    members.append({ QString::fromUtf8("淡.html").toUtf8(),
+                     gzip("<html>" + entry("淡々", "TANTAN") + "</html>") });
+    // Mixed kana+kanji writing extraction from single-kanji group files:
+    //   遣り取り -> やり取り
+    //   受け取る -> 受けとる
+    //   見詰める -> 見つめる (2-kanji split pair)
+    //   付き物 / 憑き物 -> つき物 (multi-entry aggregation)
+    //   一つ家 (1-kana half) -> must NOT generate 一つや
+    //   先立つ (立 excluded) -> must NOT generate 先だつ
+    members.append({ QString::fromUtf8("遣.html").toUtf8(),
+                     gzip("<html>" + entry("遣り取り", "やり‐とり") + "</html>") });
+    members.append({ QString::fromUtf8("受.html").toUtf8(),
+                     gzip("<html>" + entry("受け取る", "うけ‐とる") + "</html>") });
+    members.append({ QString::fromUtf8("見.html").toUtf8(),
+                     gzip("<html>" + entry("見詰める", "み‐つ・める") + "</html>") });
+    members.append({ QString::fromUtf8("付.html").toUtf8(),
+                     gzip("<html>" + entry("付き物", "つき‐もの") + "</html>") });
+    members.append({ QString::fromUtf8("憑.html").toUtf8(),
+                     gzip("<html>" + entry("憑き物", "つき‐もの") + "</html>") });
+    members.append({ QString::fromUtf8("一.html").toUtf8(),
+                     gzip("<html>" + entry("一つ家", "ひとつ‐や") + "</html>") });
+    members.append({ QString::fromUtf8("先.html").toUtf8(),
+                     gzip("<html>" + entry("先立つ", "さき‐だ・つ") + "</html>") });
     // A prefix character outside a-z becomes 1; digits and punctuation go to 11.
     members.append({ "a1.html", gzip("<html>" + entry("A型肝炎", "A-KATA") + "</html>") });
     members.append({ "1i.html", gzip("<html>" + entry("μITRON", "MU-ITRON") + "</html>") });
@@ -210,7 +244,12 @@ int main(int argc, char **argv)
     require(matched == -1 && none.received && none.html.isEmpty(),
             "A missing word was not reported as missing");
 
-    // Aliases reach alternative spellings that their own group names miss.
+    // Odoriji (々) fallback toggles between 淡々 and 淡淡.
+    require(dictionary.definition(QString::fromUtf8("淡々")).contains("TANTAN")
+                    && dictionary.definition(QString::fromUtf8("淡淡")).contains("TANTAN"),
+            "Odoriji iteration mark fallback did not match 淡々 / 淡淡");
+
+    // Aliases reach alternative spellings and derived mixed writings.
     require(dictionary.definition(QString::fromUtf8("彷徨う")).isEmpty()
                     && dictionary.definition(QString::fromUtf8("さ迷う")).contains("SAMAYOU"),
             "An alternative spelling was found without aliases");
@@ -218,9 +257,16 @@ int main(int argc, char **argv)
     const auto aliases = scanDictHtmlAliases(plain, {}, &complete);
     require(complete
                     && aliases.value(QString::fromUtf8("彷徨う"))
-                            == QStringList{ QString::fromUtf8("さ迷.html") }
-                    && aliases.size() == 1,
-            "The alias scan did not list exactly the unreachable spelling");
+                            == QVector<DictHtmlAliasTarget>{ { QString::fromUtf8("さ迷.html"),
+                                                               QString() } },
+            "The alias scan did not list the unreachable ／ spelling");
+    require(aliases.contains(QString::fromUtf8("やり取り"))
+                    && aliases.contains(QString::fromUtf8("受けとる"))
+                    && aliases.contains(QString::fromUtf8("見つめる"))
+                    && aliases.contains(QString::fromUtf8("つき物"))
+                    && !aliases.contains(QString::fromUtf8("一つや"))
+                    && !aliases.contains(QString::fromUtf8("先だつ")),
+            "Mixed kana+kanji writing extraction did not match expected rules");
     const std::function<bool()> stop = [] { return true; };
     require(scanDictHtmlAliases(plain, stop, &complete).isEmpty() && !complete,
             "A cancelled alias scan was reported complete");
@@ -228,6 +274,15 @@ int main(int argc, char **argv)
     require(dictionary.definition(QString::fromUtf8("彷徨う")).contains("SAMAYOU")
                     && dictionary.definition(QString::fromUtf8("彷徨")).contains("HOUKOU"),
             "An alias did not lead to its entry, or replaced an own-group entry");
+    require(dictionary.definition(QString::fromUtf8("やり取り")).contains("やり‐とり")
+                    && dictionary.definition(QString::fromUtf8("受けとる")).contains("うけ‐とる")
+                    && dictionary.definition(QString::fromUtf8("見つめる")).contains("み‐つ・める"),
+            "Mixed kana+kanji alias lookup did not resolve to its target entry");
+    const auto tsukimono = dictionary.definition(QString::fromUtf8("つき物"));
+    require(tsukimono.contains(QString::fromUtf8("付き物"))
+                    && tsukimono.contains(QString::fromUtf8("憑き物"))
+                    && tsukimono.count("</w>") == 2,
+            "Mixed writing alias did not aggregate multiple target entries for つき物");
 
     const auto key = dictHtmlArchiveKey(plain);
     const auto encoded = encodeDictHtmlAliases(aliases, key);
@@ -237,21 +292,20 @@ int main(int argc, char **argv)
     require(!decodeDictHtmlAliases(encoded, key + "0", &decoded) && decoded.isEmpty()
                     && !decodeDictHtmlAliases(encoded.left(encoded.size() - 1), key, &decoded),
             "Saved aliases of another archive or a cut-off file were accepted");
-    // FAT keeps local time without a zone, so a Kobo can move the time of an
-    // unchanged archive by whole hours.
+    // Archive key uses size + central-directory CRC-32, not mtime, so it is
+    // unaffected by mtime changes and rejects any key mismatch.
+    QFile plainFile(plain);
+    require(plainFile.open(QIODevice::ReadWrite), "reopen plain archive");
+    const auto originalTime = plainFile.fileTime(QFileDevice::FileModificationTime);
+    if (originalTime.isValid())
+        plainFile.setFileTime(originalTime.addSecs(5 * 3600), QFileDevice::FileModificationTime);
+    plainFile.close();
+    require(dictHtmlArchiveKey(plain) == key,
+            "Archive key changed when only modification time shifted");
     const auto keyFields = key.split(' ');
-    const auto movedKey = [&](qint64 minutes) {
-        return keyFields.at(0) + ' '
-                + QByteArray::number(keyFields.at(1).toLongLong() + minutes * 60 * 1000);
-    };
-    require(keyFields.size() == 2 && decodeDictHtmlAliases(encoded, movedKey(2 * 60), &decoded)
-                    && decoded == aliases
-                    && decodeDictHtmlAliases(encoded, movedKey(-60), &decoded),
-            "Saved aliases were rejected after the archive time moved by whole hours");
-    require(!decodeDictHtmlAliases(encoded, movedKey(30), &decoded)
-                    && !decodeDictHtmlAliases(encoded, movedKey(27 * 60), &decoded)
-                    && !decodeDictHtmlAliases(encoded, '1' + movedKey(60), &decoded),
-            "Saved aliases were accepted for another time or size");
+    require(keyFields.size() == 2 && !decodeDictHtmlAliases(encoded, keyFields.at(0) + " 0", &decoded)
+                    && !decodeDictHtmlAliases(encoded, '1' + key, &decoded),
+            "Saved aliases were accepted for another CRC or size");
 
     // The background load scans once, saves, and later reads the saved list.
     const auto cache = temp.filePath("cache/dictionary-aliases");
@@ -274,7 +328,7 @@ int main(int argc, char **argv)
     const auto saved = QDir(cache).entryList(QDir::Files);
     require(saved.size() == 1, "The alias list was not saved");
     DictHtmlAliases marked = aliases;
-    marked.insert(QStringLiteral("saved"), { QStringLiteral("aa.html") });
+    marked.insert(QStringLiteral("saved"), { { QStringLiteral("aa.html"), QString() } });
     write(QDir(cache).filePath(saved.first()), encodeDictHtmlAliases(marked, key));
     require(load() == marked, "The saved alias list was not read");
 

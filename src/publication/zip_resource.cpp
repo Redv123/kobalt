@@ -91,6 +91,14 @@ QStringList ZipResourceIndex::names() const
     return out;
 }
 
+quint32 ZipResourceIndex::directoryCrc() const
+{
+    if (!data_ || data_->directory.isEmpty())
+        return 0;
+    return quint32(::crc32(0, reinterpret_cast<const Bytef *>(data_->directory.constData()),
+                           uInt(data_->directory.size())));
+}
+
 bool ZipResourceIndex::prepare(QIODevice &source)
 {
     if (matches(source))

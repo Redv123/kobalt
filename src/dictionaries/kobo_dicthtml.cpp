@@ -1,10 +1,8 @@
 #include "dictionaries/kobo_dicthtml.h"
 #include "publication/zip_resource.h"
-#include "support/file_time.h"
 #include "support/qt_compat.h"
 #include "support/main_thread.h"
 #include <QCryptographicHash>
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -16,7 +14,6 @@
 #include <QUrl>
 #include <QThread>
 #include <algorithm>
-#include <QRegularExpression>
 #include <QVector>
 #include <zlib.h>
 
@@ -104,6 +101,229 @@ QStringList groupNames(const QString &word)
     add(QStringLiteral("11.html"));
     return names;
 }
+bool isHiraganaScalar(char32_t cp)
+{
+    return cp >= 0x3041 && cp <= 0x309F;
+}
+
+bool isKanjiScalar(char32_t cp)
+{
+    return (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF)
+            || (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0x20000 && cp <= 0x2FA1F)
+            || cp == 0x3005 || cp == 0x3006;
+}
+
+QString ucs4String(const uint *cps, int count)
+{
+    return QString::fromUcs4(reinterpret_cast<const char32_t *>(cps), count);
+}
+
+// Expands up to 3 pairs of optional full-width parentheses （...）, emitting
+// all 2^k combinations with the all-included form first (e.g. 受（け）付（け）
+// -> 受け付け, 受付け, 受け付, 受付).
+void expandOptionalParens(const QString &text, const std::function<void(const QString &)> &emitWord)
+{
+    struct Span
+    {
+        int start, end;
+    };
+    QVector<Span> spans;
+    for (int i = 0; i < text.size() && spans.size() < 3;) {
+        if (text.at(i).unicode() == 0xFF08) { // （
+            const int close = text.indexOf(QChar(0xFF09), i + 1); // ）
+            if (close > i) {
+                spans.append({ i, close + 1 });
+                i = close + 1;
+                continue;
+            }
+        }
+        ++i;
+    }
+    if (spans.isEmpty()) {
+        emitWord(text);
+        return;
+    }
+    const int combos = 1 << spans.size();
+    for (int mask = combos - 1; mask >= 0; --mask) {
+        QString out;
+        out.reserve(text.size());
+        int cursor = 0;
+        for (int p = 0; p < spans.size(); ++p) {
+            out += text.mid(cursor, spans[p].start - cursor);
+            if ((mask & (1 << p)) != 0)
+                out += text.mid(spans[p].start + 1, spans[p].end - spans[p].start - 2);
+            cursor = spans[p].end;
+        }
+        out += text.mid(cursor);
+        emitWord(out);
+    }
+}
+
+QString stripCleanHeadword(const QString &part)
+{
+    QString out;
+    out.reserve(part.size());
+    bool inBrace = false;
+    for (const QChar ch : part) {
+        const ushort u = ch.unicode();
+        if (u == 0x3014) { // 〔
+            inBrace = true;
+            continue;
+        }
+        if (u == 0x3015) { // 〕
+            inBrace = false;
+            continue;
+        }
+        if (u == 0xFF08 || u == 0xFF09) // （ or ）
+            continue;
+        if (!inBrace)
+            out += ch;
+    }
+    return out;
+}
+
+// Toggle Japanese kanji iteration mark 々 (U+3005): 淡々 <-> 淡淡.
+QString makeOdorijiAlt(const QString &word)
+{
+    const auto cps = word.toUcs4();
+    if (cps.size() < 2)
+        return {};
+    bool hasOdoriji = false;
+    for (const auto cp : cps) {
+        if (cp == 0x3005) {
+            hasOdoriji = true;
+            break;
+        }
+    }
+    QVector<char32_t> out(cps.size());
+    bool changed = false;
+    if (hasOdoriji) {
+        for (int i = 0; i < cps.size(); ++i) {
+            if (cps[i] == 0x3005 && i > 0 && isKanjiScalar(char32_t(cps[i - 1]))
+                && cps[i - 1] != 0x3005) {
+                out[i] = out[i - 1];
+                changed = true;
+            } else {
+                out[i] = char32_t(cps[i]);
+            }
+        }
+    } else {
+        for (int i = 0; i < cps.size(); ++i) {
+            if (i > 0 && cps[i] == cps[i - 1] && isKanjiScalar(char32_t(cps[i]))
+                && cps[i] != 0x3005) {
+                out[i] = 0x3005;
+                changed = true;
+            } else {
+                out[i] = char32_t(cps[i]);
+            }
+        }
+    }
+    if (!changed)
+        return {};
+    return QString::fromUcs4(out.constData(), out.size());
+}
+
+void addAliasTarget(DictHtmlAliases &aliases, const QString &key, const QString &member,
+                    const QString &headword)
+{
+    const DictHtmlAliasTarget target{ member, headword == key ? QString() : headword };
+    auto &list = aliases[key];
+    if (!list.contains(target))
+        list.append(target);
+}
+
+bool endsWithCps(const QVector<char32_t> &a, const uint *b, int blen)
+{
+    if (blen == 0)
+        return true;
+    if (a.size() < blen)
+        return false;
+    for (int i = 0; i < blen; ++i)
+        if (a[a.size() - blen + i] != char32_t(b[i]))
+            return false;
+    return true;
+}
+
+// Derive kana+kanji mixed writings (e.g. やり取り from <b>やり‐とり</b>【遣り取り】,
+// 見つめる from <b>み‐つ・める</b>【見詰める】) for 2-chunk kanji compounds whose
+// reading has a single U+2010 hyphen.
+void extractMixedWritings(const QString &member, const QString &cleanPrimary,
+                          const QString &readingRaw, DictHtmlAliases &aliases)
+{
+    const int h1 = readingRaw.indexOf(QChar(0x2010)); // ‐
+    if (h1 < 0 || readingRaw.indexOf(QChar(0x2010), h1 + 1) >= 0)
+        return;
+    const auto parseHalf = [](const QString &half, QVector<char32_t> &out) {
+        for (const auto point : half.toUcs4()) {
+            if (point == 0x30FB) // ・
+                continue;
+            if (!isHiraganaScalar(char32_t(point)))
+                return false;
+            out.append(char32_t(point));
+        }
+        return !out.isEmpty();
+    };
+    QVector<char32_t> r1, r2;
+    if (!parseHalf(readingRaw.left(h1), r1) || !parseHalf(readingRaw.mid(h1 + 1), r2))
+        return;
+
+    const auto w = cleanPrimary.toUcs4();
+    if (w.size() < 2)
+        return;
+    int cStart[3]{}, cKend[3]{}, cEnd[3]{};
+    int nChunks = 0;
+    int pos = 0;
+    while (pos < w.size()) {
+        if (!isKanjiScalar(char32_t(w[pos])) || nChunks >= 2)
+            return;
+        cStart[nChunks] = pos;
+        while (pos < w.size() && isKanjiScalar(char32_t(w[pos])))
+            ++pos;
+        cKend[nChunks] = pos;
+        while (pos < w.size() && isHiraganaScalar(char32_t(w[pos])))
+            ++pos;
+        cEnd[nChunks] = pos;
+        ++nChunks;
+    }
+
+    // Two kanji with no okurigana between them (見詰める み‐つ・める, 気付く き‐づ・く):
+    // split them one kanji each to produce kanji+kana (見つめる, 気づく).
+    // Exclude 立 (先立つ -> 先だつ collides with the copula in 先だった).
+    bool splitPair = false;
+    if (nChunks == 1 && cKend[0] - cStart[0] == 2 && cEnd[0] > cKend[0]
+        && w[cStart[0] + 1] != 0x7ACB) {
+        splitPair = true;
+        cStart[1] = cStart[0] + 1;
+        cKend[1] = cKend[0];
+        cEnd[1] = cEnd[0];
+        cKend[0] = cEnd[0] = cStart[0] + 1;
+        nChunks = 2;
+    }
+    if (nChunks != 2)
+        return;
+
+    const int oku1Len = cEnd[0] - cKend[0];
+    const int oku2Len = cEnd[1] - cKend[1];
+    if (!endsWithCps(r1, w.constData() + cKend[0], oku1Len))
+        return;
+    if (!endsWithCps(r2, w.constData() + cKend[1], oku2Len))
+        return;
+
+    // Require >= 2 hiragana in the kana-converted half to prevent 1-kana
+    // false positives colliding with particles (一つや, 仕上げと, 借りや).
+    if (!splitPair && r1.size() >= 2) {
+        const auto cand = QString::fromUcs4(r1.constData(), r1.size())
+                + ucs4String(w.constData() + cStart[1], cEnd[1] - cStart[1]);
+        if (cand != cleanPrimary)
+            addAliasTarget(aliases, cand, member, cleanPrimary);
+    }
+    if (r2.size() >= 2) {
+        const auto cand = ucs4String(w.constData() + cStart[0], cEnd[0] - cStart[0])
+                + QString::fromUcs4(r2.constData(), r2.size());
+        if (cand != cleanPrimary)
+            addAliasTarget(aliases, cand, member, cleanPrimary);
+    }
+}
 } // namespace
 
 QStringList dictHtmlHeadwords(const QString &anchor)
@@ -114,17 +334,32 @@ QStringList dictHtmlHeadwords(const QString &anchor)
         if (!trimmed.isEmpty() && !out.contains(trimmed))
             out.append(trimmed);
     };
-    static const QRegularExpression optional(QStringLiteral("（([^（）]*)）"));
     for (const auto &part : anchor.split(QChar(0xFF0F))) {
-        if (!part.contains(optional)) {
-            add(part);
-            continue;
+        QString clean;
+        clean.reserve(part.size());
+        QStringList alternates;
+        bool inBrace = false;
+        int braceStart = -1;
+        for (int i = 0; i < part.size(); ++i) {
+            const ushort u = part.at(i).unicode();
+            if (u == 0x3014) { // 〔
+                inBrace = true;
+                braceStart = i + 1;
+                continue;
+            }
+            if (u == 0x3015) { // 〕
+                if (inBrace && braceStart >= 0 && i > braceStart)
+                    alternates.append(part.mid(braceStart, i - braceStart));
+                inBrace = false;
+                braceStart = -1;
+                continue;
+            }
+            if (!inBrace)
+                clean += part.at(i);
         }
-        QString with = part, without = part;
-        with.replace(optional, QStringLiteral("\\1"));
-        without.remove(optional);
-        add(with);
-        add(without);
+        expandOptionalParens(clean, add);
+        for (const auto &alt : alternates)
+            expandOptionalParens(alt, add);
     }
     return out;
 }
@@ -146,7 +381,7 @@ QByteArray memberHtml(const QByteArray &packed, bool *ok)
 // The value of the first <a name="..."> tag in text[from, to), or a null string.
 // A plain search: matching a regular expression at an offset checks the whole
 // member each time, which made a full scan take seconds per megabyte.
-QString anchorName(const QString &text, int from, int to)
+QString anchorName(const QString &text, int from, int to, int *afterQuote = nullptr)
 {
     static const QString name = QStringLiteral("name=\"");
     for (int at = text.indexOf(QLatin1String("<a"), from, Qt::CaseInsensitive); at >= 0 && at < to;
@@ -163,13 +398,15 @@ QString anchorName(const QString &text, int from, int to)
         const int end = text.indexOf(QLatin1Char('"'), value);
         if (end < 0 || end >= to)
             return {};
+        if (afterQuote)
+            *afterQuote = end + 1;
         return text.mid(value, end - value);
     }
     return {};
 }
 
-// Calls `entry` with the decoded anchor of each <w> element and the positions
-// of its <w> and </w> tags.
+// Calls `entry` with the decoded anchor of each <w> element, the position just
+// past its closing quote, and the positions of its <w> and </w> tags.
 template <typename Entry>
 void eachEntry(const QString &text, Entry entry)
 {
@@ -182,9 +419,10 @@ void eachEntry(const QString &text, Entry entry)
         if (close < 0)
             break;
         at = close + 4;
-        const auto name = anchorName(text, open + 3, close);
+        int afterQuote = -1;
+        const auto name = anchorName(text, open + 3, close, &afterQuote);
         if (!name.isNull())
-            entry(decodeEntities(name), open, close);
+            entry(decodeEntities(name), afterQuote, open, close);
     }
 }
 } // namespace
@@ -284,7 +522,7 @@ struct KoboDictHtml::Data
         Group parsed;
         parsed.name = name;
         const auto text = QString::fromUtf8(html);
-        eachEntry(text, [&](const QString &anchor, int open, int close) {
+        eachEntry(text, [&](const QString &anchor, int, int open, int close) {
             const auto body = text.mid(open + 3, close - open - 3) + QStringLiteral("</w>");
             for (const auto &headword : dictHtmlHeadwords(anchor)) {
                 auto &list = parsed.entries[headword];
@@ -339,42 +577,58 @@ void KoboDictHtml::setAliases(DictHtmlAliases aliases)
 
 QString KoboDictHtml::definition(const QString &word)
 {
-    const auto key = word.trimmed();
-    if (key.isEmpty() || !readable())
-        return {};
-    // The headword as written, or else in lower case, as group names are.
-    QString headword;
-    QStringList bodies;
-    for (const auto &name : groupNames(key)) {
-        const auto *group = data->group(name);
-        if (!group)
-            continue;
-        for (const auto &candidate : { key, key.toLower() }) {
-            const auto found = group->entries.constFind(candidate);
-            if (found != group->entries.constEnd()) {
-                headword = candidate;
-                bodies = *found;
-                break;
-            }
-        }
-        if (!bodies.isEmpty())
-            break;
-    }
-    for (const auto &candidate : { key, key.toLower() }) {
-        if (!headword.isEmpty() && candidate != headword)
-            continue;
-        for (const auto &name : data->aliases.value(candidate)) {
+    const auto definitionExact = [this](const QString &key) -> QString {
+        // The headword as written, or else in lower case, as group names are.
+        QString headword;
+        QStringList bodies;
+        for (const auto &name : groupNames(key)) {
             const auto *group = data->group(name);
             if (!group)
                 continue;
-            for (const auto &body : group->entries.value(candidate))
-                if (!bodies.contains(body))
-                    bodies.append(body);
+            for (const auto &candidate : { key, key.toLower() }) {
+                const auto found = group->entries.constFind(candidate);
+                if (found != group->entries.constEnd()) {
+                    headword = candidate;
+                    bodies = *found;
+                    break;
+                }
+            }
+            if (!bodies.isEmpty())
+                break;
         }
-        if (!bodies.isEmpty())
-            break;
-    }
-    return data->embedImages(bodies.join(QString()));
+        int aliasHits = 0;
+        for (const auto &candidate : { key, key.toLower() }) {
+            if (!headword.isEmpty() && candidate != headword)
+                continue;
+            for (const auto &target : data->aliases.value(candidate)) {
+                if (aliasHits >= 4)
+                    break;
+                const auto *group = data->group(target.member);
+                if (!group)
+                    continue;
+                const QString &lookupWord = target.headword.isEmpty() ? candidate : target.headword;
+                const auto found = group->entries.value(lookupWord);
+                if (found.isEmpty())
+                    continue;
+                for (const auto &body : found)
+                    if (!bodies.contains(body))
+                        bodies.append(body);
+                ++aliasHits;
+            }
+            if (!bodies.isEmpty())
+                break;
+        }
+        return data->embedImages(bodies.join(QString()));
+    };
+
+    const auto key = word.trimmed();
+    if (key.isEmpty() || !readable())
+        return {};
+    const auto direct = definitionExact(key);
+    if (!direct.isEmpty())
+        return direct;
+    const auto alt = makeOdorijiAlt(key);
+    return alt.isEmpty() ? QString() : definitionExact(alt);
 }
 
 DictionaryResult KoboDictHtml::lookupAny(const QStringList &words, int *matchedIndex)
@@ -432,13 +686,30 @@ DictHtmlAliases scanDictHtmlAliases(const QString &path, const std::function<boo
         const auto html = ok ? memberHtml(packed, &ok) : QByteArray();
         if (!ok)
             return {};
-        eachEntry(QString::fromUtf8(html), [&](const QString &anchor, int, int) {
+        const QString text = QString::fromUtf8(html);
+        const QString stem = name.left(name.size() - 5);
+        const auto stemPoints = stem.toUcs4();
+        const bool isKanjiFile = stemPoints.size() == 1 && isKanjiScalar(char32_t(stemPoints[0]));
+        eachEntry(text, [&](const QString &anchor, int afterQuote, int, int close) {
             for (const auto &headword : dictHtmlHeadwords(anchor)) {
                 if (groupNames(headword).contains(name))
                     continue;
-                auto &members = aliases[headword];
-                if (!members.contains(name))
-                    members.append(name);
+                addAliasTarget(aliases, headword, name, {});
+            }
+            if (isKanjiFile && afterQuote >= 0 && afterQuote < close) {
+                const int bStart = text.indexOf(QLatin1String("<b>"), afterQuote);
+                if (bStart >= afterQuote && bStart - afterQuote < 16 && bStart < close) {
+                    const int rStart = bStart + 3;
+                    const int bEnd = text.indexOf(QLatin1String("</b>"), rStart);
+                    if (bEnd > rStart && bEnd - rStart < 96 && bEnd <= close) {
+                        const int slash = anchor.indexOf(QChar(0xFF0F));
+                        const QString primary = slash >= 0 ? anchor.left(slash) : anchor;
+                        const QString cleanPrimary = stripCleanHeadword(primary);
+                        if (!cleanPrimary.isEmpty())
+                            extractMixedWritings(name, cleanPrimary,
+                                                 text.mid(rStart, bEnd - rStart), aliases);
+                    }
+                }
             }
         });
     }
@@ -451,25 +722,25 @@ QByteArray dictHtmlArchiveKey(const QString &path)
     const QFileInfo info(path);
     if (!info.isFile())
         return {};
-    return QByteArray::number(info.size()) + ' '
-            + QByteArray::number(info.lastModified().toMSecsSinceEpoch());
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    for (const qint64 trailing : { qint64(512), qint64(0) }) {
+        ZipResourceIndex index(65536, trailing);
+        ZipResource words;
+        if (words.open(file, QStringLiteral("words"), index, 64 << 20))
+            return QByteArray::number(info.size()) + ' '
+                    + QByteArray::number(index.directoryCrc(), 16);
+    }
+    return {};
 }
 
 namespace {
-const QByteArray aliasFormat = QByteArrayLiteral("kobalt-dicthtml-aliases 1");
+const QByteArray aliasFormat = QByteArrayLiteral("kobalt-dicthtml-aliases 2");
 
-// The same size, and a time that matches under FileTimeMatch.
 bool sameArchiveKey(const QByteArray &kept, const QByteArray &current)
 {
-    if (kept == current)
-        return true;
-    const auto before = kept.split(' '), after = current.split(' ');
-    if (before.size() != 2 || after.size() != 2 || before.at(0) != after.at(0))
-        return false;
-    bool valid = false, validAfter = false;
-    const qint64 keptTime = before.at(1).toLongLong(&valid);
-    const qint64 currentTime = after.at(1).toLongLong(&validAfter);
-    return valid && validAfter && sameFileTime(keptTime, currentTime);
+    return !current.isEmpty() && kept == current;
 }
 } // namespace
 
@@ -478,8 +749,14 @@ QByteArray encodeDictHtmlAliases(const DictHtmlAliases &aliases, const QByteArra
     QByteArray out = aliasFormat + '\n' + key + '\n';
     auto words = aliases.keys();
     std::sort(words.begin(), words.end());
-    for (const auto &word : words)
-        out += word.toUtf8() + '\t' + aliases.value(word).join(QLatin1Char('\t')).toUtf8() + '\n';
+    for (const auto &word : words) {
+        for (const auto &target : aliases.value(word)) {
+            out += word.toUtf8() + '\t' + target.member.toUtf8();
+            if (!target.headword.isEmpty())
+                out += '\t' + target.headword.toUtf8();
+            out += '\n';
+        }
+    }
     return out;
 }
 
@@ -494,9 +771,11 @@ bool decodeDictHtmlAliases(const QByteArray &bytes, const QByteArray &key, DictH
     DictHtmlAliases parsed;
     for (int i = 2; i < lines.size() - 1; ++i) {
         const auto fields = QString::fromUtf8(lines.at(i)).split(QLatin1Char('\t'));
-        if (fields.size() < 2 || fields.at(0).isEmpty())
+        if ((fields.size() != 2 && fields.size() != 3) || fields.at(0).isEmpty()
+            || fields.at(1).isEmpty())
             return false;
-        parsed.insert(fields.at(0), fields.mid(1));
+        const QString headword = fields.size() == 3 ? fields.at(2) : QString();
+        addAliasTarget(parsed, fields.at(0), fields.at(1), headword);
     }
     *aliases = std::move(parsed);
     return true;

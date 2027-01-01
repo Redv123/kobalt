@@ -3,15 +3,29 @@
 #include <QHash>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 #include <atomic>
 #include <functional>
 #include <memory>
 class QObject;
 
 namespace kobalt {
-// Headwords that their own group names do not reach, with the members that hold
+struct DictHtmlAliasTarget
+{
+    QString member;
+    // Empty when the target headword equals the alias key.
+    QString headword;
+
+    bool operator==(const DictHtmlAliasTarget &other) const
+    {
+        return member == other.member && headword == other.headword;
+    }
+};
+
+// Headwords that their own group names do not reach, with the members (and
+// optional target headwords, for derived mixed kana/kanji writings) that hold
 // them. 彷徨う is only an alternative in さ迷う／彷徨う, filed in さ迷.html.
-using DictHtmlAliases = QHash<QString, QStringList>;
+using DictHtmlAliases = QHash<QString, QVector<DictHtmlAliasTarget>>;
 
 // Reads a Kobo dicthtml archive directly. Entries are grouped into gzip HTML
 // members named by the first one or two characters of their headwords, and
@@ -47,7 +61,7 @@ private:
 };
 
 // Headword spellings an anchor names: alternatives separated by ／, with and
-// without optional okurigana in full-width parentheses.
+// without optional okurigana in full-width parentheses, plus 〔...〕 variants.
 QStringList dictHtmlHeadwords(const QString &anchor);
 
 // Reads every group member of `path` for its aliases. This inflates the whole
@@ -56,12 +70,11 @@ QStringList dictHtmlHeadwords(const QString &anchor);
 // archive.
 DictHtmlAliases scanDictHtmlAliases(const QString &path, const std::function<bool()> &cancelled,
                                     bool *complete);
-// Size and modification time of `path`, which a saved alias list must match.
-// Empty when the file is missing.
+// Size and central-directory CRC-32 of `path`, which a saved alias list must
+// match. Empty when the file is missing or not a readable dicthtml archive.
 QByteArray dictHtmlArchiveKey(const QString &path);
 QByteArray encodeDictHtmlAliases(const DictHtmlAliases &aliases, const QByteArray &key);
-// False for another format, another archive key or damaged data. A key whose
-// time moved by whole hours still matches, as FileTimeMatch describes.
+// False for another format, another archive key or damaged data.
 bool decodeDictHtmlAliases(const QByteArray &bytes, const QByteArray &key,
                            DictHtmlAliases *aliases);
 

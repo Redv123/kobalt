@@ -31,6 +31,8 @@ public:
     bool matchesPath(const QString &path) const;
     // Member names in byte order, once an open has read the directory.
     QStringList names() const;
+    // CRC-32 of the raw central directory bytes, or 0 when empty.
+    quint32 directoryCrc() const;
 
 private:
     friend class ZipResource;
