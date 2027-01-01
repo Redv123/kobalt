@@ -2355,6 +2355,81 @@ int main(int argc, char **argv)
                             && ochaRes.expandedStart == QStringLiteral("s2")
                             && ochaRes.expandedEnd == QStringLiteral("e3"),
                     qPrintable("Expected お茶 -> 御茶 to override かお, got " + ochaRes.query));
+
+            // Non-Daijisen Japanese/Chinese dictionaries using ［2］ pitch accents
+            // or ［他下一］/［动1］ verb tags must not be rejected by Daijisen POS filtering.
+            daijisen.entries.insert(
+                    QString::fromUtf8("飲む"),
+                    QString::fromUtf8("<w><b>のむ</b>［1］［他五］drink</w>"));
+            daijisen.entries.insert(
+                    QString::fromUtf8("見る"),
+                    QString::fromUtf8("<w><b>みる</b>［1］［动2］［名］see</w>"));
+            CjkLookupRange nonDaijisenRange;
+            nonDaijisenRange.start = QStringLiteral("s0");
+            nonDaijisenRange.end = QStringLiteral("e0");
+            nonDaijisenRange.text = QString::fromUtf8("飲んだ");
+            const auto nonDaijisen1 =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), nonDaijisenRange,
+                                        QStringLiteral("ja"), false);
+            require(nonDaijisen1.query == QString::fromUtf8("飲む")
+                            && nonDaijisen1.result.html.contains("drink"),
+                    "Non-Daijisen ［1］［他五］ entry was wrongly rejected by POS filter");
+            nonDaijisenRange.text = QString::fromUtf8("見た");
+            const auto nonDaijisen2 =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), nonDaijisenRange,
+                                        QStringLiteral("ja"), false);
+            require(nonDaijisen2.query == QString::fromUtf8("見る")
+                            && nonDaijisen2.result.html.contains("see"),
+                    "Non-Daijisen ［动2］ entry was wrongly rejected by POS filter");
+
+            // Daijisen classical conjugation tag ［動マ四］ is still rejected.
+            daijisen.entries.insert(
+                    QString::fromUtf8("選む"),
+                    QString::fromUtf8("<w><b>えらむ</b>［動マ四］classical</w>"));
+            CjkLookupRange classicalRange;
+            classicalRange.start = QStringLiteral("s0");
+            classicalRange.end = QStringLiteral("e0");
+            classicalRange.text = QString::fromUtf8("選んだ");
+            const auto classicalRes =
+                    lookupSelectionText(daijisen, QStringLiteral("book"), classicalRange,
+                                        QStringLiteral("ja"), false);
+            require(classicalRes.query != QString::fromUtf8("選む"),
+                    "Classical Daijisen ［動マ四］ entry was not rejected by POS filter");
+
+            // Encrypted Nickel fallback returning matchedIndex == -1 with nearest HTML
+            // must preserve that HTML rather than clearing it.
+            struct NearestFallbackDict final : DictionaryService
+            {
+                QVector<DictionaryChoice> choices() const override { return {}; }
+                bool select(const QString &, const QString &, QString *) override { return true; }
+                DictionaryResult lookup(const QString &, const QString &word) override
+                {
+                    DictionaryResult r;
+                    r.word = word;
+                    r.received = true;
+                    return r;
+                }
+                DictionaryResult lookupAny(const QString &, const QStringList &words,
+                                           int *matchedIndex) override
+                {
+                    if (matchedIndex)
+                        *matchedIndex = -1;
+                    DictionaryResult r;
+                    r.word = words.isEmpty() ? QString() : words.first();
+                    r.html = QStringLiteral("<p>nearest-nickel-entry</p>");
+                    r.received = r.restored = true;
+                    return r;
+                }
+            } nearestDict;
+            CjkLookupRange fbRange;
+            fbRange.start = QStringLiteral("s0");
+            fbRange.end = QStringLiteral("e0");
+            fbRange.text = QString::fromUtf8("未知語");
+            const auto fbRes =
+                    lookupSelectionText(nearestDict, QStringLiteral("book"), fbRange,
+                                        QStringLiteral("ja"), false);
+            require(fbRes.result.html.contains("nearest-nickel-entry"),
+                    "Nickel fallback HTML was cleared when matchedIndex was -1");
         }
 
         // Nickel answers 部屋の外 with its nearest entry, 部屋: the entry, not

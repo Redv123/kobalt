@@ -215,6 +215,90 @@ unsigned jaYtFlagsFromDaijisenPos(const QByteArray &tag)
     return 0;
 }
 
+namespace {
+
+bool isDaijisenClassicalTag(const QByteArray &tag)
+{
+    if (tag == "\xE5\xBD\xA2\xE3\x82\xAF" // 形ク
+        || tag == "\xE5\xBD\xA2\xE3\x82\xB7\xE3\x82\xAF" // 形シク
+        || tag == "\xE5\x8B\x95\xE3\x83\x8A\xE5\xA4\x89" // 動ナ変
+        || tag == "\xE5\x8B\x95\xE3\x83\xA9\xE5\xA4\x89") // 動ラ変
+        return true;
+    static constexpr const char kDo[] = "\xE5\x8B\x95"; // 動
+    if (tag.size() <= 3 || std::memcmp(tag.constData(), kDo, 3) != 0)
+        return false;
+    const char *p = tag.constData() + 3;
+    const char *end = tag.constData() + tag.size();
+    if (static_cast<unsigned char>(*p) >= 0x80) {
+        ++p;
+        while (p < end && (static_cast<unsigned char>(*p) & 0xC0) == 0x80)
+            ++p;
+    } else {
+        return false;
+    }
+    const size_t rem = size_t(end - p);
+    return (rem >= 3 && std::memcmp(p, "\xE5\x9B\x9B", 3) == 0) // 四
+            || (rem >= 6
+                && (std::memcmp(p, "\xE4\xB8\x8A\xE4\xBA\x8C", 6) == 0 // 上二
+                    || std::memcmp(p, "\xE4\xB8\x8B\xE4\xBA\x8C", 6) == 0)); // 下二
+}
+
+// Non-Daijisen Japanese/Chinese dictionaries mark verbs with 自五/他下一/动1 etc.
+bool isNonDaijisenVerbTag(const QByteArray &tag)
+{
+    return tag.startsWith("\xE8\x87\xAA") // 自 (自五, 自下一, 自サ, 自动)
+            || tag.startsWith("\xE4\xBB\x96") // 他 (他五, 他下一, 他サ, 他动)
+            || tag.startsWith("\xE5\x8A\xA8"); // 动 (动1, 动2, 动3)
+}
+
+bool isDaijisenNonVerbPosTag(const QByteArray &tag)
+{
+    static constexpr const char *kPosParts[] = {
+        "\xE5\x90\x8D", // 名
+        "\xE5\xBD\xA2\xE5\x8B\x95", // 形動
+        "\xE5\x89\xAF", // 副
+        "\xE9\x80\xA3\xE4\xBD\x93", // 連体
+        "\xE6\x8E\xA5\xE7\xB6\x9A", // 接続
+        "\xE6\x84\x9F", // 感
+        "\xE6\x84\x9F\xE5\x8B\x95", // 感動
+        "\xE4\xBB\xA3", // 代
+        "\xE4\xBB\xA3\xE5\x90\x8D", // 代名
+        "\xE5\x8A\xA9", // 助
+        "\xE5\x8A\xA9\xE5\x8B\x95", // 助動
+        "\xE6\x8E\xA5\xE9\xA0\xAD", // 接頭
+        "\xE6\x8E\xA5\xE5\xB0\xBE", // 接尾
+        "\xE6\x9E\x95", // 枕
+    };
+    // Daijisen combines POS parts with ・ (U+30FB), e.g. ［名・形動］ or ［名］(スル).
+    const QByteArray sep("\xE3\x83\xBB");
+    int at = 0;
+    bool anyPart = false;
+    while (at <= tag.size()) {
+        int next = tag.indexOf(sep, at);
+        if (next < 0)
+            next = tag.size();
+        const QByteArray part = tag.mid(at, next - at);
+        if (part.isEmpty())
+            return false;
+        bool matched = false;
+        for (const char *known : kPosParts) {
+            if (part == known) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched)
+            return false;
+        anyPart = true;
+        if (next == tag.size())
+            break;
+        at = next + sep.size();
+    }
+    return anyPart;
+}
+
+} // namespace
+
 unsigned jaYtFlagsFromEntryHtml(const QByteArray &html, const QByteArray &headword,
                                 bool *hasPosBracket)
 {
@@ -227,6 +311,8 @@ unsigned jaYtFlagsFromEntryHtml(const QByteArray &html, const QByteArray &headwo
         return 0;
     unsigned flags = 0;
     bool rengo = false;
+    bool recognizedDaijisen = false;
+    bool nonDaijisenVerb = false;
     int pos = 0;
     while ((pos = html.indexOf(kL, pos)) >= 0) {
         const int b = pos + kBracketLen;
@@ -235,15 +321,24 @@ unsigned jaYtFlagsFromEntryHtml(const QByteArray &html, const QByteArray &headwo
             break;
         const int n = e - b;
         if (n > 0 && n < 64) {
-            if (hasPosBracket)
-                *hasPosBracket = true;
             const QByteArray tag = html.mid(b, n);
-            flags |= jaYtFlagsFromDaijisenPos(tag);
-            if (tag == "\xE9\x80\xA3\xE8\xAA\x9E") // 連語
+            const unsigned tagFlags = jaYtFlagsFromDaijisenPos(tag);
+            if (tagFlags != 0) {
+                flags |= tagFlags;
+                recognizedDaijisen = true;
+            } else if (tag == "\xE9\x80\xA3\xE8\xAA\x9E") { // 連語
                 rengo = true;
+                recognizedDaijisen = true;
+            } else if (isNonDaijisenVerbTag(tag)) {
+                nonDaijisenVerb = true;
+            } else if (isDaijisenClassicalTag(tag) || isDaijisenNonVerbPosTag(tag)) {
+                recognizedDaijisen = true;
+            }
         }
         pos = e + kBracketLen;
     }
+    if (hasPosBracket)
+        *hasPosBracket = recognizedDaijisen && !nonDaijisenVerb;
     // Daijisen gives set phrases (である, ておく, 違いない ...) no conjugation class.
     // Infer one from the headword's ending: くる -> vk, する -> vs, る -> v1|v5,
     // other u-row kana -> v5, い -> adj-i.

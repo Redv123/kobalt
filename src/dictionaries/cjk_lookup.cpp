@@ -212,6 +212,15 @@ bool startsWithWordPrefix(const QString &query)
     return query.startsWith(QChar(0x304A)) || query.startsWith(QChar(0x3054)); // お, ご
 }
 
+bool resultMatchesTarget(const DictionaryResult &result, const QString &target)
+{
+    if (result.html.isEmpty() || !result.error.isEmpty())
+        return false;
+    const QString reported = result.word.trimmed();
+    return reported.isEmpty() || reported.compare(target, Qt::CaseInsensitive) == 0
+            || result.html.contains(target);
+}
+
 bool entryMatchesPos(const QString &html, const QString &query, unsigned posRequired)
 {
     if (posRequired == 0)
@@ -482,6 +491,7 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
     DictionaryResult hitResult;
     DictionaryResult firstResult;
     bool haveFirst = false;
+    bool rejectedByPos = false;
 
     for (int from = 0; from < words.size();) {
         int rel = -1;
@@ -501,6 +511,7 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
             hitResult = std::move(res);
             break;
         }
+        rejectedByPos = true;
         from = idx + 1;
     }
 
@@ -517,7 +528,7 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
                     || candidates[j].query != preferred)
                     continue;
                 auto alt = dictionary.lookup(book, preferred);
-                if (!alt.html.isEmpty() && alt.error.isEmpty()
+                if (resultMatchesTarget(alt, preferred)
                     && entryMatchesPos(alt.html, preferred, candidates[j].posRequired)) {
                     hit = j;
                     hitQuery = preferred;
@@ -554,7 +565,7 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
                  ++row) {
                 const QString target = QString::fromUtf8(row->lemma);
                 auto alt = dictionary.lookup(book, target);
-                if (alt.html.isEmpty() || !alt.error.isEmpty()
+                if (!resultMatchesTarget(alt, target)
                     || !entryMatchesPos(alt.html, target, cand.posRequired))
                     continue;
                 const QString reading = aliasReading(candUtf8.constData(), row->lemma);
@@ -573,7 +584,8 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
 
     if (hit < 0) {
         if (haveFirst) {
-            firstResult.html.clear();
+            if (rejectedByPos)
+                firstResult.html.clear();
             lookup.result = std::move(firstResult);
         }
         return lookup;
@@ -601,7 +613,7 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
                 continue;
             if (!seenWords.contains(cand.query)) {
                 auto alt = dictionary.lookup(book, cand.query);
-                if (!alt.html.isEmpty() && alt.error.isEmpty()
+                if (resultMatchesTarget(alt, cand.query)
                     && entryMatchesPos(alt.html, cand.query, cand.posRequired)) {
                     seenWords.insert(cand.query);
                     lookup.alternatives.append({ cand.query, cand.surface, cand.reason, cand.start,
@@ -620,7 +632,7 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
                 if (seenWords.contains(target))
                     continue;
                 auto alt = dictionary.lookup(book, target);
-                if (alt.html.isEmpty() || !alt.error.isEmpty()
+                if (!resultMatchesTarget(alt, target)
                     || !entryMatchesPos(alt.html, target, cand.posRequired))
                     continue;
                 const QString reading = aliasReading(candUtf8.constData(), row->lemma);
