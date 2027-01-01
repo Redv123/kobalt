@@ -115,7 +115,7 @@ bool isKanjiScalar(char32_t cp)
 
 QString ucs4String(const uint *cps, int count)
 {
-    return QString::fromUcs4(reinterpret_cast<const char32_t *>(cps), count);
+    return QString::fromUcs4(cps, count);
 }
 
 // Expands up to 3 pairs of optional full-width parentheses （...）, emitting
@@ -195,7 +195,7 @@ QString makeOdorijiAlt(const QString &word)
             break;
         }
     }
-    QVector<char32_t> out(cps.size());
+    QVector<uint> out(cps.size());
     bool changed = false;
     if (hasOdoriji) {
         for (int i = 0; i < cps.size(); ++i) {
@@ -204,7 +204,7 @@ QString makeOdorijiAlt(const QString &word)
                 out[i] = out[i - 1];
                 changed = true;
             } else {
-                out[i] = char32_t(cps[i]);
+                out[i] = cps[i];
             }
         }
     } else {
@@ -214,7 +214,7 @@ QString makeOdorijiAlt(const QString &word)
                 out[i] = 0x3005;
                 changed = true;
             } else {
-                out[i] = char32_t(cps[i]);
+                out[i] = cps[i];
             }
         }
     }
@@ -232,14 +232,14 @@ void addAliasTarget(DictHtmlAliases &aliases, const QString &key, const QString 
         list.append(target);
 }
 
-bool endsWithCps(const QVector<char32_t> &a, const uint *b, int blen)
+bool endsWithCps(const QVector<uint> &a, const uint *b, int blen)
 {
     if (blen == 0)
         return true;
     if (a.size() < blen)
         return false;
     for (int i = 0; i < blen; ++i)
-        if (a[a.size() - blen + i] != char32_t(b[i]))
+        if (a[a.size() - blen + i] != b[i])
             return false;
     return true;
 }
@@ -253,17 +253,17 @@ void extractMixedWritings(const QString &member, const QString &cleanPrimary,
     const int h1 = readingRaw.indexOf(QChar(0x2010)); // ‐
     if (h1 < 0 || readingRaw.indexOf(QChar(0x2010), h1 + 1) >= 0)
         return;
-    const auto parseHalf = [](const QString &half, QVector<char32_t> &out) {
+    const auto parseHalf = [](const QString &half, QVector<uint> &out) {
         for (const auto point : half.toUcs4()) {
             if (point == 0x30FB) // ・
                 continue;
             if (!isHiraganaScalar(char32_t(point)))
                 return false;
-            out.append(char32_t(point));
+            out.append(point);
         }
         return !out.isEmpty();
     };
-    QVector<char32_t> r1, r2;
+    QVector<uint> r1, r2;
     if (!parseHalf(readingRaw.left(h1), r1) || !parseHalf(readingRaw.mid(h1 + 1), r2))
         return;
 
