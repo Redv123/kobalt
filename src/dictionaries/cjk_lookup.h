@@ -53,11 +53,21 @@ QString reorderDictHtmlByReading(const QString &html, const QString &reading);
 int definedCandidate(const QString &headword, const QString &html, const QStringList &words,
                      int from);
 
+struct LookupForm
+{
+    QString word, surface, reason;
+    QString start, end;
+    DictionaryResult result;
+};
+
 struct SelectionLookup
 {
     DictionaryResult result;
     QString query, position;
+    QString surface = {};
     QString reason = {};
+    // All valid dictionary forms matching the winning span (winning form first).
+    QVector<LookupForm> alternatives = {};
     // Set when a longer word than the selection matched.
     QString expandedStart, expandedEnd;
     int candidates = 1;

@@ -580,10 +580,60 @@ SelectionLookup lookupSelectionText(DictionaryService &dictionary, const QString
     }
 
     const auto &match = candidates[hit];
-    lookup.result = std::move(hitResult);
+    lookup.result = hitResult;
     lookup.query = hitQuery;
     lookup.position = match.start;
+    lookup.surface = match.surface;
     lookup.reason = match.reason;
+    lookup.alternatives.append({ hitQuery, match.surface, match.reason, match.start, match.end,
+                                 std::move(hitResult) });
+
+    // Collect any other valid dictionary forms for the exact same span so the UI
+    // can offer a candidate switcher (e.g. 放った -> 放つ / 放る).
+    if (japanese) {
+        constexpr int kMaxAlternatives = 6;
+        QSet<QString> seenWords{ hitQuery };
+        for (int j = 0; j < candidates.size() && lookup.alternatives.size() < kMaxAlternatives; ++j) {
+            if (j == hit)
+                continue;
+            const auto &cand = candidates[j];
+            if (cand.startIndex != match.startIndex || cand.endIndex != match.endIndex)
+                continue;
+            if (!seenWords.contains(cand.query)) {
+                auto alt = dictionary.lookup(book, cand.query);
+                if (!alt.html.isEmpty() && alt.error.isEmpty()
+                    && entryMatchesPos(alt.html, cand.query, cand.posRequired)) {
+                    seenWords.insert(cand.query);
+                    lookup.alternatives.append({ cand.query, cand.surface, cand.reason, cand.start,
+                                                 cand.end, std::move(alt) });
+                    continue;
+                }
+            }
+            const QByteArray candUtf8 = cand.query.toUtf8();
+            const AliasRow *row = findAliasBegin(candUtf8.constData());
+            if (!row)
+                continue;
+            for (; row < kKanaAlias + kAliasCount
+                 && std::strcmp(row->surface, candUtf8.constData()) == 0;
+                 ++row) {
+                const QString target = QString::fromUtf8(row->lemma);
+                if (seenWords.contains(target))
+                    continue;
+                auto alt = dictionary.lookup(book, target);
+                if (alt.html.isEmpty() || !alt.error.isEmpty()
+                    || !entryMatchesPos(alt.html, target, cand.posRequired))
+                    continue;
+                const QString reading = aliasReading(candUtf8.constData(), row->lemma);
+                if (!reading.isEmpty())
+                    alt.html = reorderDictHtmlByReading(alt.html, reading);
+                seenWords.insert(target);
+                lookup.alternatives.append({ target, cand.surface, cand.reason, cand.start,
+                                             cand.end, std::move(alt) });
+                break;
+            }
+        }
+    }
+
     if (allowExpansion && (match.start != range.start || match.end != range.end)) {
         lookup.expandedStart = match.start;
         lookup.expandedEnd = match.end;

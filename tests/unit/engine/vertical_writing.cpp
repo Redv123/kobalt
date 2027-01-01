@@ -2292,7 +2292,8 @@ int main(int argc, char **argv)
                             && !plainRes.result.html.isEmpty(),
                     "Plain definition without POS brackets was wrongly rejected");
 
-            // Preferred lemma: 勝った prefers 勝つ over 勝る when both exist.
+            // Preferred lemma: 勝った prefers 勝つ over 勝る when both exist, and
+            // exposes both valid lemmas as alternatives for the candidate switcher.
             CjkLookupRange winRange;
             winRange.start = QStringLiteral("s0");
             winRange.end = QStringLiteral("e0");
@@ -2302,6 +2303,10 @@ int main(int argc, char **argv)
                                         QStringLiteral("ja"), false);
             require(winRes.query == QString::fromUtf8("勝つ"),
                     qPrintable("Expected preferred lemma 勝つ for 勝った, got " + winRes.query));
+            require(winRes.alternatives.size() == 2
+                            && winRes.alternatives.at(0).word == QString::fromUtf8("勝つ")
+                            && winRes.alternatives.at(1).word == QString::fromUtf8("勝る"),
+                    "Expected both 勝つ and 勝る in lookup alternatives for 勝った");
 
             // JMdict alias after deinflection: 唆られた -> 唆る -> そそる.
             CjkLookupRange sosoruRange;
