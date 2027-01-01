@@ -169,11 +169,15 @@ struct TextRange
     bool sentenceEndPolicy = false;
     // The sentence around the range, when asked for.
     QString context = {};
-    // For a short CJK range read with context: up to 8 base-text characters
-    // from its start, skipping ruby annotations unless it starts in one, and
-    // the CJK character before it. Dictionary lookup tries longer words.
+    // For a short CJK range read with context: up to 12 base-text characters
+    // from its start, up to 9 preceding CJK characters in reading order, and
+    // the visible character immediately after `lookupForward` (skipping ruby
+    // annotations unless it starts in one). Dictionary lookup tries longer
+    // words and deinflects Japanese kana tails back to their kanji stem.
     QVector<LookupChar> lookupForward = {};
+    QVector<LookupChar> lookupBackward = {};
     LookupChar lookupPrefix = {};
+    QString lookupAfter = {};
 };
 
 struct WordSelection

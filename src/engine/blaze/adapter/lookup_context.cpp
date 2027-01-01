@@ -5,12 +5,13 @@
 
 namespace kobalt {
 namespace {
-// Dictionary headwords rarely exceed this many characters, and each extra
-// character adds lookup candidates on the GUI thread.
-constexpr int forwardLimit = 8;
+// Dictionary headwords and verb inflection chains rarely exceed this length.
+constexpr int forwardLimit = 12;
+// Enough preceding kana + kanji stem for backtracking from an inflection tail.
+constexpr int backwardLimit = 9;
 // A selection longer than this is a phrase, not a tap on a word.
 constexpr int selectionLimit = 4;
-constexpr int stepLimit = 48;
+constexpr int stepLimit = 64;
 
 QString qstring(const lString32 &s)
 {
@@ -82,25 +83,43 @@ void addCjkLookupContext(const ldomXPointerEx &start, TextRange &range)
         return;
     const bool includeRuby = isRubyAnnotation(cursor.getNode());
     ldomNode *const block = containingBlock(cursor.getNode());
+    bool hasCursor = true;
     for (int steps = 0; steps < stepLimit && range.lookupForward.size() < forwardLimit; ++steps) {
         const auto ch = charAt(cursor, block, includeRuby);
         if (!ch || (ch != 0xad && !isCjkWordScalar(ch)))
             break;
         if (ch != 0xad)
             range.lookupForward.append(lookupChar(cursor, ch));
-        if (!nextChar(cursor))
+        if (!nextChar(cursor)) {
+            hasCursor = false;
             break;
+        }
     }
     if (range.lookupForward.isEmpty())
         return;
+    for (int steps = 0; hasCursor && steps < stepLimit; ++steps) {
+        const auto ch = charAt(cursor, block, includeRuby);
+        if (ch == 0xad) {
+            if (!nextChar(cursor))
+                break;
+            continue;
+        }
+        if (ch)
+            range.lookupAfter = kobalt::qt::character(ch);
+        break;
+    }
     ldomXPointerEx before(start);
-    for (int steps = 0; steps < stepLimit && before.prevVisibleChar(false); ++steps) {
+    for (int steps = 0; steps < stepLimit && range.lookupBackward.size() < backwardLimit
+         && before.prevVisibleChar(false);
+         ++steps) {
         const auto ch = charAt(before, block, includeRuby);
         if (ch == 0xad)
             continue;
-        if (ch && isCjkWordScalar(ch))
-            range.lookupPrefix = lookupChar(before, ch);
-        break;
+        if (!ch || !isCjkWordScalar(ch))
+            break;
+        range.lookupBackward.prepend(lookupChar(before, ch));
     }
+    if (!range.lookupBackward.isEmpty())
+        range.lookupPrefix = range.lookupBackward.last();
 }
 } // namespace kobalt

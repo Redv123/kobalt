@@ -1,6 +1,7 @@
 #pragma once
 #include <QChar>
 #include <QString>
+#include <QVector>
 
 namespace kobalt {
 struct LookupChar
